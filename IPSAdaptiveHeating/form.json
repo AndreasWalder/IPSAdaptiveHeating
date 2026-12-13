@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.12 · Heizungsanalyse. Gesamtanalyse mit einem Klick aktualisieren und als JSON herunterladen. Keine KNX-Ansteuerung."
+      "caption": "V0.13 · Heizungsanalyse. Gesamtanalyse mit einem Klick aktualisieren und als JSON herunterladen. Keine KNX-Ansteuerung."
     },
     {
       "type": "SelectObject",

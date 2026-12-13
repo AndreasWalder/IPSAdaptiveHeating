@@ -48,7 +48,7 @@ final class IPSAHInstallationImport
     public static function readSchedules(array $scan,array $profiles,array $oldPoints): array
     {
         $root=$scan['RootPath'].'\\';
-        $known=array_column($profiles,null,'Room'); $events=[]; $warnings=[]; $points=[]; $imported=0;
+        $known=array_column($profiles,null,'Room'); $events=[]; $warnings=[]; $points=[]; $imported=0; $audit=[];
         foreach ($scan['Objects'] as $o) {
             if ($o['Type']!==4||strpos($o['Path'],$root)!==0) continue;
             $parts=explode('\\',substr($o['Path'],strlen($root)));
@@ -67,19 +67,23 @@ final class IPSAHInstallationImport
         foreach ($profiles as $p) {
             $room=$p['Room']; $list=$events[$room]??[];
             if (!$list&&$p['Heating']==='Beobachtung') continue;
+            $audit[$room]=['State'=>'MissingOrAmbiguous','EventCount'=>count($list),'EventIDs'=>array_column($list,'ID')];
             try {
                 if (count($list)!==1) throw new RuntimeException('Kein eindeutiger Wochenplan im Objektbaum.');
                 $e=$list[0]['Event'];
-                if (empty($e['EventActive'])) throw new RuntimeException('Vorhandener Wochenplan ist deaktiviert.');
+                $audit[$room]['Active']=(bool)($e['EventActive']??false);
+                if (empty($e['EventActive'])) { $audit[$room]['State']='Inactive'; throw new RuntimeException('Vorhandener Wochenplan ist deaktiviert.'); }
+                $audit[$room]['State']='Unsupported';
                 $roomPoints=self::schedulePoints($room,$e);
                 foreach ($roomPoints as $point) $points[]=$point;
-                $imported++;
+                $imported++; $audit[$room]['State']='Imported'; $audit[$room]['PointCount']=count($roomPoints);
             } catch(Throwable $e) {
+                $audit[$room]['Reason']=$e->getMessage();
                 $warnings[]=$room.': '.$e->getMessage().' Bestehender Entwurf bleibt erhalten, falls vorhanden.';
                 foreach ($old[$room]??[] as $point) $points[]=$point;
             }
         }
-        return ['Points'=>$points,'Imported'=>$imported,'Warnings'=>$warnings];
+        return ['Points'=>$points,'Imported'=>$imported,'Warnings'=>$warnings,'Audit'=>$audit];
     }
 
     public static function profiles(array $scan,array $map,array $defaults,array $existing): array

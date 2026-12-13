@@ -11,11 +11,13 @@ final class IPSAHDiagnosticReport
         $settingKeys=array_fill_keys(['RootID','OutdoorID','FlowID','ReturnID','FlowTargetID','PumpID','PumpRequestID','LearningStart','Monitor','AutoAnalysis'],true);
         $profiles=array_map(static fn($p)=>array_intersect_key($p,$profileKeys),$profiles);
         $points=array_map(static fn($p)=>array_intersect_key($p,$pointKeys),$points);
-        $warnings=[]; $heated=0; $monitored=0; $conflicts=0; $quality=[]; $disabled=[];
+        $warnings=[]; $heated=0; $monitored=0; $conflicts=0; $quality=[]; $disabled=[]; $forecastStates=[]; $scheduleStates=[];
         foreach ($analysis['Rooms'] as $row) {
             $name=$row['Room'];
             if ($row['Heating']==='Beobachtung') { $monitored++; continue; }
             $heated++;
+            $fs=$row['ForecastValidation']['State']??'Insufficient'; $forecastStates[$fs]=($forecastStates[$fs]??0)+1;
+            $ss=$row['ScheduleAudit']['State']??'Unavailable'; $scheduleStates[$ss]=($scheduleStates[$ss]??0)+1;
             $q=$row['ThermalModel']['Quality']??'Insufficient';
             $quality[$q]=($quality[$q]??0)+1;
             foreach (['isttemperatur'=>'SensorID','stellgroesse'=>'DemandID','solltemperatur'=>'TargetID'] as $role=>$idKey) {
@@ -50,10 +52,10 @@ final class IPSAHDiagnosticReport
                 $warnings[]=['Room'=>$room['Room'],'Code'=>'MAPPING_REVIEW','Detail'=>$issue];
             }
         }
-        return ['SchemaVersion'=>1,'Module'=>'IPSAdaptiveHeating','ModuleVersion'=>'0.12','GeneratedAt'=>$analysis['At'],
+        return ['SchemaVersion'=>1,'Module'=>'IPSAdaptiveHeating','ModuleVersion'=>'0.13','GeneratedAt'=>$analysis['At'],
             'Status'=>$status,'WriteEnabled'=>false,
             'Summary'=>['AnalyzedRooms'=>count($analysis['Rooms']),'HeatedRooms'=>$heated,'MonitoredRooms'=>$monitored,
-                'ConfiguredRooms'=>count($profiles),'SchedulePoints'=>count($points),'ScheduleConflicts'=>$conflicts,'Warnings'=>count($warnings),'ThermalModelQuality'=>$quality,'RoomVariablesLoggingNotEnabled'=>count($disabled)],
+                'ConfiguredRooms'=>count($profiles),'SchedulePoints'=>count($points),'ScheduleConflicts'=>$conflicts,'Warnings'=>count($warnings),'ThermalModelQuality'=>$quality,'RoomVariablesLoggingNotEnabled'=>count($disabled),'ForecastValidationStates'=>$forecastStates,'LiveScheduleStates'=>$scheduleStates],
             'Settings'=>array_intersect_key($settings,$settingKeys),'RoomProfiles'=>$profiles,'SchedulePoints'=>$points,
             'Mapping'=>$mapping,'SchedulePreview'=>$preview,'Analysis'=>$analysis,'Warnings'=>$warnings];
     }
