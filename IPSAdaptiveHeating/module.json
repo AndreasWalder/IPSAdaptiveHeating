@@ -2,7 +2,7 @@
   "id": "{D3C9DDB1-3DC9-4517-A478-1049E405B4BB}",
   "name": "IPSAdaptiveHeating",
   "type": 3,
-  "vendor": "",
+  "vendor": "Andreas Walder",
   "aliases": [
     "Adaptive Heizungsanalyse"
   ],

@@ -1,12 +1,12 @@
 {
   "id": "{35469101-C133-491D-AAA4-6CBEBD07316D}",
-  "author": "IPSAdaptiveHeating",
+  "author": "Andreas Walder",
   "name": "IPSAdaptiveHeating",
   "url": "https://github.com/AndreasWalder/IPSAdaptiveHeating",
   "compatibility": {
     "version": "8.1"
   },
-  "version": "0.5",
-  "build": 5,
-  "date": 1797152400
+  "version": "0.6",
+  "build": 6,
+  "date": 1797156000
 }
