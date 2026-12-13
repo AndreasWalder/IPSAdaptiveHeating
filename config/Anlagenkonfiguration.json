@@ -1,0 +1,1053 @@
+{
+  "RootID": 22841,
+  "OutdoorID": 44302,
+  "FlowID": 46944,
+  "ReturnID": 24303,
+  "FlowTargetID": 28247,
+  "PumpID": 51099,
+  "PumpRequestID": 18516,
+  "LearningStart": 0,
+  "RoomProfiles": [
+    {
+      "Room": "EG Büro",
+      "Floor": "Laminat",
+      "WarmDay": true,
+      "MinimumEnabled": false,
+      "Minimum": 0,
+      "DayStart": "05:00",
+      "DayEnd": "22:00",
+      "Comfort": 23,
+      "Eco": 15,
+      "Standby": 7,
+      "Regulator": "MDT .02",
+      "Heating": "Fussboden",
+      "SensorID": 28944,
+      "DemandID": 10810
+    },
+    {
+      "Room": "EG Gang",
+      "Floor": "Fliesen",
+      "WarmDay": false,
+      "MinimumEnabled": false,
+      "Minimum": 0,
+      "DayStart": "05:00",
+      "DayEnd": "22:00",
+      "Comfort": 21,
+      "Eco": 15,
+      "Standby": 7,
+      "Regulator": "MDT .02",
+      "Heating": "Fussboden",
+      "SensorID": 16128,
+      "DemandID": 19429
+    },
+    {
+      "Room": "EG Garderobe",
+      "Floor": "Fliesen",
+      "WarmDay": false,
+      "MinimumEnabled": false,
+      "Minimum": 0,
+      "DayStart": "05:00",
+      "DayEnd": "22:00",
+      "Comfort": 21,
+      "Eco": 15,
+      "Standby": 7,
+      "Regulator": "MDT .02",
+      "Heating": "Fussboden",
+      "SensorID": 47637,
+      "DemandID": 19768
+    },
+    {
+      "Room": "EG Küche",
+      "Floor": "Fliesen",
+      "WarmDay": true,
+      "MinimumEnabled": false,
+      "Minimum": 0,
+      "DayStart": "05:00",
+      "DayEnd": "22:00",
+      "Comfort": 23,
+      "Eco": 15,
+      "Standby": 7,
+      "Regulator": "MDT .02",
+      "Heating": "Fussboden",
+      "SensorID": 21992,
+      "DemandID": 16682
+    },
+    {
+      "Room": "EG Wintergarten",
+      "Floor": "Fliesen",
+      "WarmDay": true,
+      "MinimumEnabled": false,
+      "Minimum": 0,
+      "DayStart": "05:00",
+      "DayEnd": "22:00",
+      "Comfort": 23,
+      "Eco": 15,
+      "Standby": 7,
+      "Regulator": "ABB extern",
+      "Heating": "Fussboden",
+      "SensorID": 54131,
+      "DemandID": 20405
+    },
+    {
+      "Room": "EG Wohnzimmer",
+      "Floor": "Laminat",
+      "WarmDay": true,
+      "MinimumEnabled": false,
+      "Minimum": 0,
+      "DayStart": "05:00",
+      "DayEnd": "22:00",
+      "Comfort": 23,
+      "Eco": 15,
+      "Standby": 7,
+      "Regulator": "MDT .02",
+      "Heating": "Fussboden",
+      "SensorID": 57012,
+      "DemandID": 14944
+    },
+    {
+      "Room": "Keller Gang",
+      "Floor": "Fliesen",
+      "WarmDay": false,
+      "MinimumEnabled": false,
+      "Minimum": 0,
+      "DayStart": "05:00",
+      "DayEnd": "22:00",
+      "Comfort": 17,
+      "Eco": 15,
+      "Standby": 7,
+      "Regulator": "ABB extern",
+      "Heating": "Fussboden",
+      "SensorID": 57150,
+      "DemandID": 25353
+    },
+    {
+      "Room": "Keller Heizraum",
+      "Floor": "Unbekannt",
+      "WarmDay": false,
+      "MinimumEnabled": false,
+      "Minimum": 0,
+      "DayStart": "05:00",
+      "DayEnd": "22:00",
+      "Comfort": 22,
+      "Eco": 15,
+      "Standby": 7,
+      "Regulator": "Unbekannt",
+      "Heating": "Beobachtung",
+      "SensorID": 17199,
+      "DemandID": 0
+    },
+    {
+      "Room": "Keller Hobbyraum",
+      "Floor": "Laminat",
+      "WarmDay": false,
+      "MinimumEnabled": false,
+      "Minimum": 0,
+      "DayStart": "05:00",
+      "DayEnd": "22:00",
+      "Comfort": 18,
+      "Eco": 15,
+      "Standby": 7,
+      "Regulator": "ABB extern",
+      "Heating": "Fussboden",
+      "SensorID": 58438,
+      "DemandID": 32550
+    },
+    {
+      "Room": "Keller Lagerraum",
+      "Floor": "Laminat",
+      "WarmDay": false,
+      "MinimumEnabled": false,
+      "Minimum": 0,
+      "DayStart": "05:00",
+      "DayEnd": "22:00",
+      "Comfort": 16,
+      "Eco": 15,
+      "Standby": 7,
+      "Regulator": "ABB extern",
+      "Heating": "Fussboden",
+      "SensorID": 47138,
+      "DemandID": 30445
+    },
+    {
+      "Room": "Keller Sauna",
+      "Floor": "Fliesen",
+      "WarmDay": true,
+      "MinimumEnabled": true,
+      "Minimum": 22,
+      "DayStart": "05:00",
+      "DayEnd": "22:00",
+      "Comfort": 22,
+      "Eco": 15,
+      "Standby": 7,
+      "Regulator": "ABB extern",
+      "Heating": "Fussboden",
+      "SensorID": 28134,
+      "DemandID": 44016
+    },
+    {
+      "Room": "Keller Stiegenhaus",
+      "Floor": "Fliesen",
+      "WarmDay": false,
+      "MinimumEnabled": false,
+      "Minimum": 0,
+      "DayStart": "05:00",
+      "DayEnd": "22:00",
+      "Comfort": 16,
+      "Eco": 15,
+      "Standby": 7,
+      "Regulator": "ABB extern",
+      "Heating": "Fussboden",
+      "SensorID": 52615,
+      "DemandID": 26604
+    },
+    {
+      "Room": "Keller Technikraum",
+      "Floor": "Unbekannt",
+      "WarmDay": false,
+      "MinimumEnabled": false,
+      "Minimum": 0,
+      "DayStart": "05:00",
+      "DayEnd": "22:00",
+      "Comfort": 22,
+      "Eco": 15,
+      "Standby": 7,
+      "Regulator": "Unbekannt",
+      "Heating": "Beobachtung",
+      "SensorID": 18100,
+      "DemandID": 0
+    },
+    {
+      "Room": "OG Bad",
+      "Floor": "Fliesen",
+      "WarmDay": true,
+      "MinimumEnabled": false,
+      "Minimum": 0,
+      "DayStart": "05:00",
+      "DayEnd": "22:00",
+      "Comfort": 23.5,
+      "Eco": 15,
+      "Standby": 7,
+      "Regulator": "MDT .03",
+      "Heating": "Fussboden",
+      "SensorID": 47701,
+      "DemandID": 39137
+    },
+    {
+      "Room": "OG Elternzimmer",
+      "Floor": "Laminat",
+      "WarmDay": false,
+      "MinimumEnabled": false,
+      "Minimum": 0,
+      "DayStart": "05:00",
+      "DayEnd": "22:00",
+      "Comfort": 23,
+      "Eco": 15,
+      "Standby": 7,
+      "Regulator": "MDT .03",
+      "Heating": "Fussboden",
+      "SensorID": 45022,
+      "DemandID": 12979
+    },
+    {
+      "Room": "OG Gang",
+      "Floor": "Unbekannt",
+      "WarmDay": false,
+      "MinimumEnabled": false,
+      "Minimum": 0,
+      "DayStart": "05:00",
+      "DayEnd": "22:00",
+      "Comfort": 22,
+      "Eco": 15,
+      "Standby": 7,
+      "Regulator": "Unbekannt",
+      "Heating": "Beobachtung",
+      "SensorID": 16691,
+      "DemandID": 0
+    },
+    {
+      "Room": "OG Kinderzimmer groß",
+      "Floor": "Laminat",
+      "WarmDay": true,
+      "MinimumEnabled": false,
+      "Minimum": 0,
+      "DayStart": "05:00",
+      "DayEnd": "22:00",
+      "Comfort": 23.5,
+      "Eco": 15,
+      "Standby": 7,
+      "Regulator": "MDT .03",
+      "Heating": "Fussboden",
+      "SensorID": 33371,
+      "DemandID": 54339
+    },
+    {
+      "Room": "OG Kinderzimmer klein",
+      "Floor": "Laminat",
+      "WarmDay": true,
+      "MinimumEnabled": false,
+      "Minimum": 0,
+      "DayStart": "05:00",
+      "DayEnd": "22:00",
+      "Comfort": 23,
+      "Eco": 15,
+      "Standby": 7,
+      "Regulator": "MDT .03",
+      "Heating": "Fussboden",
+      "SensorID": 12248,
+      "DemandID": 16130
+    },
+    {
+      "Room": "OG WC",
+      "Floor": "Unbekannt",
+      "WarmDay": false,
+      "MinimumEnabled": false,
+      "Minimum": 0,
+      "DayStart": "05:00",
+      "DayEnd": "22:00",
+      "Comfort": 22,
+      "Eco": 15,
+      "Standby": 7,
+      "Regulator": "Unbekannt",
+      "Heating": "Beobachtung",
+      "SensorID": 22950,
+      "DemandID": 0
+    }
+  ],
+  "SchedulePoints": [
+    {
+      "Room": "EG Büro",
+      "Day": 1,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Büro",
+      "Day": 2,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Büro",
+      "Day": 3,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Büro",
+      "Day": 4,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Büro",
+      "Day": 5,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Büro",
+      "Day": 6,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Büro",
+      "Day": 7,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Gang",
+      "Day": 1,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Gang",
+      "Day": 2,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Gang",
+      "Day": 3,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Gang",
+      "Day": 4,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Gang",
+      "Day": 5,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Gang",
+      "Day": 6,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Gang",
+      "Day": 7,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Garderobe",
+      "Day": 1,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Garderobe",
+      "Day": 2,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Garderobe",
+      "Day": 3,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Garderobe",
+      "Day": 4,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Garderobe",
+      "Day": 5,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Garderobe",
+      "Day": 6,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Garderobe",
+      "Day": 7,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Küche",
+      "Day": 1,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Küche",
+      "Day": 2,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Küche",
+      "Day": 3,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Küche",
+      "Day": 4,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Küche",
+      "Day": 5,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Küche",
+      "Day": 6,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Küche",
+      "Day": 7,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Wintergarten",
+      "Day": 1,
+      "Time": "00:00",
+      "Mode": "Comfort",
+      "Target": 22
+    },
+    {
+      "Room": "EG Wintergarten",
+      "Day": 2,
+      "Time": "00:00",
+      "Mode": "Comfort",
+      "Target": 22
+    },
+    {
+      "Room": "EG Wintergarten",
+      "Day": 3,
+      "Time": "00:00",
+      "Mode": "Comfort",
+      "Target": 22
+    },
+    {
+      "Room": "EG Wintergarten",
+      "Day": 4,
+      "Time": "00:00",
+      "Mode": "Comfort",
+      "Target": 22
+    },
+    {
+      "Room": "EG Wintergarten",
+      "Day": 5,
+      "Time": "00:00",
+      "Mode": "Comfort",
+      "Target": 22
+    },
+    {
+      "Room": "EG Wintergarten",
+      "Day": 6,
+      "Time": "00:00",
+      "Mode": "Comfort",
+      "Target": 22
+    },
+    {
+      "Room": "EG Wintergarten",
+      "Day": 7,
+      "Time": "00:00",
+      "Mode": "Comfort",
+      "Target": 22
+    },
+    {
+      "Room": "EG Wohnzimmer",
+      "Day": 1,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Wohnzimmer",
+      "Day": 2,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Wohnzimmer",
+      "Day": 3,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Wohnzimmer",
+      "Day": 4,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Wohnzimmer",
+      "Day": 5,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Wohnzimmer",
+      "Day": 6,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "EG Wohnzimmer",
+      "Day": 7,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Gang",
+      "Day": 1,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Gang",
+      "Day": 2,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Gang",
+      "Day": 3,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Gang",
+      "Day": 4,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Gang",
+      "Day": 5,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Gang",
+      "Day": 6,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Gang",
+      "Day": 7,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Hobbyraum",
+      "Day": 1,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Hobbyraum",
+      "Day": 2,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Hobbyraum",
+      "Day": 3,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Hobbyraum",
+      "Day": 4,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Hobbyraum",
+      "Day": 5,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Hobbyraum",
+      "Day": 6,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Hobbyraum",
+      "Day": 7,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Lagerraum",
+      "Day": 1,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Lagerraum",
+      "Day": 2,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Lagerraum",
+      "Day": 3,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Lagerraum",
+      "Day": 4,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Lagerraum",
+      "Day": 5,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Lagerraum",
+      "Day": 6,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Lagerraum",
+      "Day": 7,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Sauna",
+      "Day": 1,
+      "Time": "00:00",
+      "Mode": "Comfort",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Sauna",
+      "Day": 2,
+      "Time": "00:00",
+      "Mode": "Comfort",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Sauna",
+      "Day": 3,
+      "Time": "00:00",
+      "Mode": "Comfort",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Sauna",
+      "Day": 4,
+      "Time": "00:00",
+      "Mode": "Comfort",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Sauna",
+      "Day": 5,
+      "Time": "00:00",
+      "Mode": "Comfort",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Sauna",
+      "Day": 6,
+      "Time": "00:00",
+      "Mode": "Comfort",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Sauna",
+      "Day": 7,
+      "Time": "00:00",
+      "Mode": "Comfort",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Stiegenhaus",
+      "Day": 1,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Stiegenhaus",
+      "Day": 2,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Stiegenhaus",
+      "Day": 3,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Stiegenhaus",
+      "Day": 4,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Stiegenhaus",
+      "Day": 5,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Stiegenhaus",
+      "Day": 6,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "Keller Stiegenhaus",
+      "Day": 7,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Bad",
+      "Day": 1,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Bad",
+      "Day": 2,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Bad",
+      "Day": 3,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Bad",
+      "Day": 4,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Bad",
+      "Day": 5,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Bad",
+      "Day": 6,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Bad",
+      "Day": 7,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Elternzimmer",
+      "Day": 1,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Elternzimmer",
+      "Day": 2,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Elternzimmer",
+      "Day": 3,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Elternzimmer",
+      "Day": 4,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Elternzimmer",
+      "Day": 5,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Elternzimmer",
+      "Day": 6,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Elternzimmer",
+      "Day": 7,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Kinderzimmer groß",
+      "Day": 1,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Kinderzimmer groß",
+      "Day": 2,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Kinderzimmer groß",
+      "Day": 3,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Kinderzimmer groß",
+      "Day": 4,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Kinderzimmer groß",
+      "Day": 5,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Kinderzimmer groß",
+      "Day": 6,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Kinderzimmer groß",
+      "Day": 7,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Kinderzimmer klein",
+      "Day": 1,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Kinderzimmer klein",
+      "Day": 2,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Kinderzimmer klein",
+      "Day": 3,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Kinderzimmer klein",
+      "Day": 4,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Kinderzimmer klein",
+      "Day": 5,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Kinderzimmer klein",
+      "Day": 6,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    },
+    {
+      "Room": "OG Kinderzimmer klein",
+      "Day": 7,
+      "Time": "00:00",
+      "Mode": "Standby",
+      "Target": 22
+    }
+  ]
+}
