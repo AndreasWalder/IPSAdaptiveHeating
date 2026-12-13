@@ -65,11 +65,12 @@ final class IPSAHRoomProfiles
     public static function advice(array $p,array $preview,?float $temp,?float $target,?float $demand,?float $trend,array $stats,bool $fresh): string
     {
         if ($p['Heating']==='Beobachtung') return 'Nur Temperaturüberwachung';
-        if (!$fresh||$temp===null||$target===null||$demand===null) return 'Messwerte oder eindeutige Zuordnung fehlen';
-        if ($preview['MinimumTarget']!==null&&$temp<$preview['MinimumTarget']) return 'Raum unter gewünschtem Minimum – bestehende Regelung prüfen';
+        if ($fresh&&$preview['MinimumTarget']!==null&&$temp!==null&&$temp<$preview['MinimumTarget']) return 'Raum unter gewünschtem Minimum – bestehende Regelung prüfen';
+        if (!$fresh||$temp===null||$target===null||$demand===null) return 'Messwerte fehlen, sind veraltet oder nicht eindeutig';
+        if ($preview['MinimumTarget']!==null&&$target<$preview['MinimumTarget']) return 'Aktueller Regler-Sollwert unter geplantem Minimum – Abweichung prüfen';
         if ($temp>=$target+0.5) return 'Oberhalb Komfortbereich – keine zusätzliche Bodentemperierung';
         if ($temp<$target-0.5) return 'Unter Soll – vorhandene KNX-Regelung beobachten';
-        if (!$preview['WarmFloorRequested']) return 'Normale Raumregelung / Nacht';
+        if (!$preview['WarmFloorRequested']) return $preview['DayMode']?'Normale Raumregelung – kein Bodenkomfort angefordert':'Nachtbetrieb – kein Bodenkomfort angefordert';
         if (($stats['CoveragePercent']??0)<60||$trend===null) return 'Zu wenig belastbare Historie für adaptive Empfehlung';
         if ($trend>0.15) return 'Temperatur steigt – Nachheizeffekt / Fremdwärme möglich';
         if ($demand<=0&&($stats['CurrentZeroHours']??0)>=1&&$temp<$target+0.2) return 'Lange Heizpause, Bodenkomfort prüfen; keine Bodentemperaturmessung';

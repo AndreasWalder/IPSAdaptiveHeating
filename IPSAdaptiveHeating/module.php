@@ -116,7 +116,8 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             IPS_SetProperty($this->InstanceID,'RoomProfiles',$newProfiles);
             IPS_SetProperty($this->InstanceID,'SchedulePoints',$newPoints);
             IPS_ApplyChanges($this->InstanceID);
-            $this->Scan();
+            // A new import invalidates the old report; update it from the new profiles.
+            $this->Analyze();
             $this->ReloadForm();
             echo count($profiles).' Raumprofile übernommen; '.$schedules['Imported'].' Wochenpläne live gelesen, '.count($points).' Schaltpunkte als Entwurf gespeichert.';
             if ($warnings) echo "\n".implode("\n",$warnings);
@@ -199,6 +200,9 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 $id=$mapping['OutdoorIDs'][0]; $central['OutdoorID']=['ID'=>$id,'Value'=>$this->live($id,-60,60),'Updated'=>IPS_GetVariable($id)['VariableUpdated']];
             }
             $archives=$history?IPS_GetInstanceListByModuleID('{43192F0B-135B-4CE7-A0A7-1475603F3060}'):[];
+            $previous=$history?[]:(json_decode($this->GetValue('Analysis'),true)?:[]);
+            $archiveAt=$history?$now->format(DATE_ATOM):($previous['At']??null);
+            $previousRows=array_column($previous['Rooms']??[],null,'Room');
             $cache=[];
             $get=static function(int $id) use (&$cache,$archives,$start,$end): array {
                 if (!$id) return ['Rows'=>[],'QueryComplete'=>false];
@@ -232,26 +236,34 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                     $recent=IPSAdaptiveHeatingData::stats($th['Rows'],$end-3600,$end,-10,60);
                     $earlier=IPSAdaptiveHeatingData::stats($th['Rows'],$end-10800,$end-7200,-10,60);
                     if ($recent['CoveragePercent']>=75&&$earlier['CoveragePercent']>=75) $trend=round(($recent['Mean']-$earlier['Mean'])/2,2);
-                    $complete=$th['QueryComplete']&&$dh['QueryComplete'];
+                    $complete=$th['QueryComplete']&&($p['Heating']==='Beobachtung'||$dh['QueryComplete']);
+                } elseif (isset($previousRows[$name])) {
+                    $old=$previousRows[$name];
+                    if ((int)($old['SensorID']??0)===$sensor) $tstats=$old['TemperatureStats']??[];
+                    if ((int)($old['DemandID']??0)===$demandID) $dstats=$old['DemandStats']??[];
                 }
+                $modeItems=$c['wochenplan']??[];
+                $actualMode=count($modeItems)===1?([1=>'Comfort',2=>'Standby',3=>'Eco'][(int)$modeItems[0]['CurrentValue']]??null):null;
+                $modeConflict=$actualMode!==null&&$plan['ScheduleMode']!==null&&$actualMode!==$plan['ScheduleMode'];
                 $note=IPSAHRoomProfiles::advice($p,$plan,$temp,$target,$demand,$trend,$dstats,$fresh);
-                if (!$history&&$p['Heating']!=='Beobachtung'&&$fresh) $note='Aktuelle Werte – 7-Tage-Analyse separat ausführen';
-                if ($history&&!$complete&&$p['Heating']!=='Beobachtung') $note.=' | Archiv fehlt oder unvollständig';
+                if ($modeConflict) $note.=' | Wochenplanentwurf weicht vom aktuellen Betriebsstatus ab';
+                if ($p['Heating']!=='Beobachtung'&&($dstats['CoveragePercent']??0)<60) $note.=' | Stellgrößenarchiv: geringe oder keine Abdeckung';
+                if ($history&&!$complete&&$p['Heating']!=='Beobachtung') $note.=' | Archivabfrage fehlt oder unvollständig';
                 $rows[]=['Room'=>$name,'Regulator'=>$p['Regulator'],'Floor'=>$p['Floor'],'Heating'=>$p['Heating'],'ProfileConfigured'=>isset($by[$name]),
                     'SensorID'=>$sensor,'DemandID'=>$demandID,'TargetID'=>$targetID,'CurrentTemperature'=>$temp,'CurrentTarget'=>$target,'Demand'=>$demand,
-                    'TrendKPerHour'=>$trend,'TemperatureStats'=>$tstats,'DemandStats'=>$dstats,'Plan'=>$plan,'Fresh'=>$fresh,'QueryComplete'=>$complete,'Note'=>$note,'WriteEnabled'=>false];
+                    'ActualScheduleMode'=>$actualMode,'ScheduleModeConflict'=>$modeConflict,'TrendKPerHour'=>$trend,'TemperatureStats'=>$tstats,'DemandStats'=>$dstats,'Plan'=>$plan,'Fresh'=>$fresh,'QueryComplete'=>$complete,'Note'=>$note,'WriteEnabled'=>false];
             }
             if ($history) foreach (['OutdoorID','FlowID','ReturnID','FlowTargetID'] as $key) {
                 $h=$get((int)$central[$key]['ID']);
                 $central[$key]['Stats']=IPSAdaptiveHeatingData::stats($h['Rows'],$start,$end,$key==='OutdoorID'?-60:0,$key==='OutdoorID'?60:100);
                 $central[$key]['QueryComplete']=$h['QueryComplete'];
             }
-            $report=['At'=>$now->format(DATE_ATOM),'Start'=>$start,'End'=>$end,'Central'=>$central,'Rooms'=>$rows,'WriteEnabled'=>false];
+            $report=['At'=>$now->format(DATE_ATOM),'ArchiveAt'=>$archiveAt,'Start'=>$start,'End'=>$end,'Central'=>$central,'Rooms'=>$rows,'WriteEnabled'=>false];
             $this->SetValue('Rooms',$this->json($mapping));
             $this->Preview();
             if ($history) $this->SetValue('Analysis',$this->json($report));
-            // Bei einem Live-Scan die letzte detaillierte Analyse nicht überschreiben.
-            if ($history||$this->GetValue('Analysis')==='') $this->SetValue('Dashboard',$this->dashboard($report,$history));
+            // Live-Dashboard aktualisieren, historische JSON-Analyse separat behalten.
+            $this->SetValue('Dashboard',$this->dashboard($report,$history));
             $this->SetValue('Status',date('d.m.Y H:i:s').' | '.count($rows).' Raumkandidaten | '.($history?'7-Tage-Analyse':'Live-Scan').' | Nur lesend');
         } catch(Throwable $e) {
             $this->SetValue('Status','Fehler: '.$e->getMessage());
@@ -262,13 +274,19 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         $esc=static fn($v)=>htmlspecialchars((string)$v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
         $n=static fn($v,$unit='')=>$v===null?'–':number_format((float)$v,1,',','.').' '.$unit;
         $html='<div style="font-family:system-ui,sans-serif;padding:12px"><h2 style="margin:0">Heizungsübersicht</h2><p>'.$esc($r['At']).' · '.($history?'Archiv und Live-Werte':'Live-Werte').' · Analysemodus</p>';
+        if ($r['ArchiveAt']??null) $html.='<p>Archivstand: '.$esc($r['ArchiveAt']).'</p>';
         $html.='<p>Außen: <b>'.$n($r['Central']['OutdoorID']['Value'],'°C').'</b> · Vorlauf: <b>'.$n($r['Central']['FlowID']['Value'],'°C').'</b> · Rücklauf: <b>'.$n($r['Central']['ReturnID']['Value'],'°C').'</b></p>';
         $html.='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px">';
         foreach ($r['Rooms'] as $row) {
             $html.='<section style="border:1px solid #8886;border-radius:12px;padding:14px"><b>'.$esc($row['Room']).'</b><div style="font-size:26px;margin:6px 0">'.$n($row['CurrentTemperature'],'°C').'</div>';
             $html.='<div>Soll Ist-Regler: '.$n($row['CurrentTarget'],'°C').' · Stellgröße: '.$n($row['Demand'],'%').'</div>';
             $html.='<div>Planentwurf: '.$n($row['Plan']['ScheduleTarget'],'°C').' · '.($row['Plan']['DayMode']?'Tag':'Nacht').'</div>';
-            if ($history) $html.='<div>Ø Stellgröße: '.$n($row['DemandStats']['Mean']??null,'%').' · längste Pause: '.$n($row['DemandStats']['LongestZeroHours']??null,'h').'</div>';
+            $html.='<div>Boden: '.$esc($row['Floor']).' · Bodenkomfort: '.($row['Plan']['WarmFloorRequested']?'gewünscht':'aus').'</div>';
+            if ($row['ActualScheduleMode']!==null) $html.='<div>Betriebsstatus: '.$esc($row['ActualScheduleMode']).($row['ScheduleModeConflict']?' · Abweichung vom Entwurf':'').'</div>';
+            if ($row['DemandStats']) {
+                $covered=($row['DemandStats']['CoveragePercent']??0)>0;
+                $html.='<div>Ø Stellgröße: '.$n($row['DemandStats']['Mean']??null,'%').' · längste Pause: '.$n($covered?($row['DemandStats']['LongestZeroHours']??null):null,'h').' · Abdeckung: '.$n($row['DemandStats']['CoveragePercent']??null,'%').'</div>';
+            }
             $html.='<p style="font-size:13px">'.$esc($row['Note']).'</p></section>';
         }
         return $html.'</div><p style="font-size:12px">Bodentemperatur wird nicht gemessen. Keine automatische Ansteuerung.</p></div>';

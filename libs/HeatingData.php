@@ -150,6 +150,8 @@ final class IPSAdaptiveHeatingData
         }
         ksort($rooms); $result=[];
         foreach ($rooms as $room=>$roles) {
+            // Status-only objects (e.g. solar pump locks) are not rooms.
+            if (empty($roles['isttemperatur'])&&empty($roles['solltemperatur'])&&empty($roles['stellgroesse'])) continue;
             foreach ($roles as &$items) $items=array_values($items); unset($items);
             $sensors=$roles['isttemperatur']??[];
             $linked=array_values(array_filter($sensors,static fn($x)=>isset($thermostat[$x['ID']])));
@@ -204,7 +206,7 @@ final class IPSAdaptiveHeatingData
         }
         return ['CoverageHours'=>round($duration/3600,2),'CoveragePercent'=>round(100*$duration/max(1,$end-$start),1),
             'Mean'=>$duration?round($weighted/$duration,2):null,'Min'=>$min,'Max'=>$max,'InvalidSamples'=>$invalid,
-            'ZeroPercent'=>$duration?round(100*$zero/$duration,1):null,'LongestZeroHours'=>round($longest/3600,2),
+            'ZeroPercent'=>$duration?round(100*$zero/$duration,1):null,'LongestZeroHours'=>$duration?round($longest/3600,2):null,
             'CurrentZeroHours'=>$prevEnd!==null&&$end-$prevEnd<=300?round($run/3600,2):null];
     }
 }

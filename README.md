@@ -1,4 +1,4 @@
-# IPSAdaptiveHeating 0.9
+# IPSAdaptiveHeating 0.10
 
 Lokale Heizungsanalyse für IP-Symcon ab 8.1. Die KNX-Grundregelung bleibt unverändert. Dieses Projekt liest Werte, erstellt Wochenplanentwürfe und diagnostische Empfehlungen, steuert aber keine Heizungsaktoren, Pumpen, Mischer oder Wärmeerzeuger an.
 
@@ -35,3 +35,7 @@ Der Regressionstest `php tests/scan_exclusion.php` verwendet einen simulierten O
 ## Ein-Klick-Import (v0.9)
 
 Die Aktion „Alles automatisch aus Objektbaum übernehmen“ liest den aktuellen Heizungszweig und die bestehenden Wochenplanereignisse. Bekannte Bodenbeläge, Reglerprofile, Tag-/Nachtzeiten und Komfortvorgaben aus der lokalen Anlagenkonfiguration korrigieren zuvor leer erkannte Raumprofile. Gespeicherte plausible Komfortwerte aus dem Heizungszweig haben Vorrang; ein gesetztes Minimum wird berücksichtigt. Die Aktion erneuert Raumprofile und Wochenplanentwürfe; manuell bearbeitete Entwürfe können dabei überschrieben werden. Nicht eindeutig übertragbare Wochenpläne werden gemeldet, vorhandene Entwürfe dieser Räume bleiben bestehen. Die originalen Heizungsereignisse bleiben unverändert. Eine erfolgreiche Übernahme startet einen Live-Scan und lädt das Formular neu. Archivanalysen laufen weiterhin über den konfigurierten Timer. Die anderen Importaktionen sind nicht mehr im Formular sichtbar.
+
+## Diagnose v0.10
+
+Nach der Übernahme wird eine neue Archivanalyse angefordert. Das Dashboard wird auch bei Live-Scans aktualisiert und kennzeichnet den Archivstand. Reine Statusobjekte sind keine Räume. Bei fehlender Archivabdeckung ist die längste Pause unbekannt. Der aktuelle Wochenplanstatus wird separat vom Entwurf angezeigt; Abweichungen werden gemeldet, nicht korrigiert. Die Heizungssteuerung bleibt unverändert.

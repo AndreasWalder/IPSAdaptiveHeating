@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.9 · Einmal alles aus dem Heizungsobjektbaum übernehmen. Bodenbeläge und Komfortvorgaben aus Anlagenkonfiguration; Wochenpläne live als Entwurf. Keine KNX-Ansteuerung."
+      "caption": "V0.10 · Einmal alles aus dem Heizungsobjektbaum übernehmen. Bodenbeläge und Komfortvorgaben aus Anlagenkonfiguration; Wochenpläne live als Entwurf. Keine KNX-Ansteuerung."
     },
     {
       "type": "SelectObject",
