@@ -84,6 +84,131 @@ final class IPSAHAdvancedAnalysis
         return $out;
     }
 
+
+    // Model selection and final evaluation use disjoint chronological outcomes.
+    // Features are known at the origin hour; labels are embargoed across boundaries.
+    public static function multiHorizon(array $temp,array $demand,array $outdoor,array $flow,array $target,bool $complete): array
+    {
+        $result=[];
+        ksort($temp);
+        $last=$temp?max(array_keys($temp)):0;
+        $first=$temp?min(array_keys($temp)):0;
+        $selectStart=$first+(int)floor(($last-$first+1)*0.6);
+        $testStart=$first+(int)floor(($last-$first+1)*0.8);
+        foreach ([1,2,4,6] as $h) {
+            $r=['HorizonHours'=>$h,'State'=>'Insufficient','SelectedModel'=>null,'TrainingSamples'=>0,'SelectionSamples'=>0,'TestSamples'=>0,
+                'SelectionMAE'=>[],'TestMAE'=>[],'SelectedTestMAE'=>null,'TargetUsed'=>false,'Replay'=>[],'WriteEnabled'=>false];
+            if (!$complete) { $result[]=$r; continue; }
+            $train=[];$select=[];$test=[];
+            foreach ($temp as $k=>$t) {
+                if (!isset($temp[$k-1],$temp[$k+$h],$demand[$k],$demand[$k-1],$outdoor[$k],$flow[$k])) continue;
+                $sample=['K'=>$k,'Temperature'=>$t,'Y'=>$temp[$k+$h]-$t,'Trend'=>$h*($t-$temp[$k-1]),
+                    'X'=>[$t-$outdoor[$k],$flow[$k]-$t,$demand[$k]/100,$demand[$k-1]/100,$t-$temp[$k-1]],
+                    'TargetGap'=>isset($target[$k])?$target[$k]-$t:null];
+                if ($k+$h<$selectStart) $train[]=$sample;
+                elseif ($k>=$selectStart&&$k+$h<$testStart) $select[]=$sample;
+                elseif ($k>=$testStart) $test[]=$sample;
+            }
+            $r['TrainingSamples']=count($train);$r['SelectionSamples']=count($select);$r['TestSamples']=count($test);
+            if (count($train)<36||count($select)<12||count($test)<12) { $result[]=$r; continue; }
+            // Decide feature availability without inspecting final test data.
+            $useTarget=true;
+            foreach (array_merge($train,$select) as $s) if ($s['TargetGap']===null) { $useTarget=false; break; }
+            // A target-enabled model cannot be evaluated where its input is unavailable.
+            if ($useTarget) $test=array_values(array_filter($test,static fn($s)=>$s['TargetGap']!==null));
+            $r['TestSamples']=count($test);$r['TargetUsed']=$useTarget;
+            if (count($test)<12) { $result[]=$r; continue; }
+            if ($useTarget) {
+                foreach ($train as &$s) $s['X'][]=$s['TargetGap'];unset($s);
+                foreach ($select as &$s) $s['X'][]=$s['TargetGap'];unset($s);
+                foreach ($test as &$s) $s['X'][]=$s['TargetGap'];unset($s);
+            }
+            $fit=self::fit($train);
+            $models=['Persistence'=>static fn($s)=>0.0,'Trend'=>static fn($s)=>$s['Trend']];
+            if ($fit!==null) $models['Ridge']=static fn($s)=>self::predict($fit,$s['X']);
+            $errors=[];
+            foreach ($models as $name=>$predict) {
+                $sum=0.0;foreach ($select as $s) $sum+=abs($predict($s)-$s['Y']);
+                $errors[$name]=$sum/count($select);
+            }
+            asort($errors,SORT_NUMERIC);$chosen=array_key_first($errors);
+            $r['SelectedModel']=$chosen;$r['SelectionMAE']=array_map(static fn($v)=>round($v,4),$errors);
+            foreach ($models as $name=>$predict) {
+                $sum=0.0;foreach ($test as $s) $sum+=abs($predict($s)-$s['Y']);
+                $r['TestMAE'][$name]=round($sum/count($test),4);
+            }
+            $r['SelectedTestMAE']=$r['TestMAE'][$chosen];$r['State']='Evaluated';
+            $r['BeatsPersistenceOnTest']=$r['SelectedTestMAE']<$r['TestMAE']['Persistence'];
+            foreach (array_slice($test,-12) as $s) $r['Replay'][]=['OriginHour'=>$s['K'],'OutcomeHour'=>$s['K']+$h,'Actual'=>round($s['Temperature']+$s['Y'],3),'Predicted'=>round($s['Temperature']+$models[$chosen]($s),3)];
+            $result[]=$r;
+        }
+        return $result;
+    }
+
+    public static function periods(array $temp,array $demand,array $profile,int $start,DateTimeZone $tz): array
+    {
+        $groups=['Day'=>[],'Night'=>[]];$warming=['Day'=>0,'Night'=>0];$eligible=['Day'=>0,'Night'=>0];
+        foreach ($temp as $k=>$t) {
+            $clock=(new DateTimeImmutable('@'.($start+$k*3600+1800)))->setTimezone($tz)->format('H:i');
+            $a=$profile['DayStart'];$b=$profile['DayEnd'];
+            $key=($a<$b?($clock>=$a&&$clock<$b):($clock>=$a||$clock<$b))?'Day':'Night';
+            $groups[$key][]=['T'=>$t,'D'=>$demand[$k]??null];
+            if (isset($temp[$k+1],$demand[$k-1],$demand[$k],$demand[$k+1])&&max($demand[$k-1],$demand[$k],$demand[$k+1])<0.1) {
+                $eligible[$key]++;if ($temp[$k+1]-$t>=0.15) $warming[$key]++;
+            }
+        }
+        $out=[];
+        foreach ($groups as $key=>$rows) {
+            $t=array_column($rows,'T');$d=array_values(array_filter(array_column($rows,'D'),static fn($v)=>$v!==null));
+            $out[$key]=['TemperatureHours'=>count($t),'MeanTemperature'=>$t?round(array_sum($t)/count($t),2):null,
+                'DemandHours'=>count($d),'MeanDemand'=>$d?round(array_sum($d)/count($d),2):null,
+                'ZeroDemandHours'=>count(array_filter($d,static fn($v)=>$v<0.1)),
+                'WarmingWithoutDemandHours'=>$warming[$key],'ComparablePauseHours'=>$eligible[$key]];
+        }
+        return ['Periods'=>$out,'Interpretation'=>'Temperaturanstieg ohne Anforderung kann Nachwärme, Sonne oder andere Wärme sein; keine eindeutige Ursachenerkennung.'];
+    }
+
+    public static function pauseStats(array $demand): array
+    {
+        ksort($demand);$runs=[];$run=0;$prev=null;
+        foreach ($demand as $k=>$v) {
+            if ($prev!==null&&$k!==$prev+1) { if ($run) $runs[]=$run;$run=0; }
+            if ($v<0.1) $run++; else { if ($run) $runs[]=$run;$run=0; }
+            $prev=$k;
+        }
+        if ($run) $runs[]=$run;
+        return ['CoveredHours'=>count($demand),'PauseSegments'=>count($runs),'SegmentsAtLeast4h'=>count(array_filter($runs,static fn($v)=>$v>=4)),
+            'SegmentsAtLeast12h'=>count(array_filter($runs,static fn($v)=>$v>=12)),'LongestObservedHours'=>$runs?max($runs):($demand?0:null),
+            'BoundaryCensored'=>true,'FloorTemperatureMeasured'=>false];
+    }
+
+    public static function sensorCheck(array $stats): array
+    {
+        $constant=($stats['CoverageHours']??0)>=24&&isset($stats['Min'],$stats['Max'])&&abs($stats['Max']-$stats['Min'])<0.000001;
+        return ['State'=>$constant?'ConstantValueReview':'NoConstantValueFlag','CoveredHours'=>$stats['CoverageHours']??0,'Range'=>isset($stats['Min'],$stats['Max'])?round($stats['Max']-$stats['Min'],3):null,'FaultConfirmed'=>false];
+    }
+
+    public static function pumpStats(array $rows,int $start,int $end): array
+    {
+        // Accept actual boolean values or numeric 0/1 only.
+        foreach ($rows as &$row) if (is_bool($row['Value']??null)) $row['Value']=(int)$row['Value'];
+        unset($row);
+        $stats=IPSAdaptiveHeatingData::stats($rows,$start,$end,0,1);
+        $stats['OnHours']=$stats['CoverageHours']>0&&$stats['ZeroPercent']!==null?round($stats['CoverageHours']*(1-$stats['ZeroPercent']/100),2):null;
+        $stats['OffHours']=$stats['CoverageHours']>0&&$stats['ZeroPercent']!==null?round($stats['CoverageHours']*$stats['ZeroPercent']/100,2):null;
+        return $stats;
+    }
+
+    public static function scheduleDetails(array $audit,array $modeItems,array $modeCandidates,int $now): array
+    {
+        $audit['StatusVariableID']=count($modeItems)===1?$modeItems[0]['ID']:null;
+        $audit['StatusUpdatedAt']=count($modeItems)===1?($modeItems[0]['Updated']??null):null;
+        $audit['StatusAgeHours']=$audit['StatusUpdatedAt']!==null?round(max(0,$now-$audit['StatusUpdatedAt'])/3600,1):null;
+        $audit['OtherModeCandidates']=array_map(static fn($v)=>array_intersect_key($v,array_fill_keys(['ID','CurrentValue','FormattedValue','Updated','Profile'],true)),$modeCandidates);
+        $audit['DiagnosticHint']=($audit['State']??'')==='LiveScheduleStatusMismatch'?'Originalereignis und Status unterscheiden sich. Skript-/manuelle Übersteuerung oder ausstehende Statusaktualisierung prüfen; Ursache nicht bestätigt.':null;
+        return $audit;
+    }
+
     public static function comfort(array $p,array $plan,?float $temp,?float $target,?float $demand,array $stats,bool $fresh): array
     {
         $pause=$stats['CurrentZeroHours']??null;
