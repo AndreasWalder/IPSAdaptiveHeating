@@ -4,6 +4,7 @@ require_once __DIR__.'/../libs/HeatingData.php';
 require_once __DIR__.'/../libs/RoomProfiles.php';
 require_once __DIR__.'/../libs/InstallationImport.php';
 require_once __DIR__.'/../libs/DiagnosticReport.php';
+require_once __DIR__.'/../libs/ThermalModel.php';
 
 class IPSAdaptiveHeating extends IPSModuleStrict
 {
@@ -207,7 +208,8 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         try {
             [$profiles,$points]=$this->config();
             $mapping=$this->mapping(); $now=$this->now(); $end=$now->getTimestamp();
-            $start=max($end-604800,$this->ReadPropertyInteger('LearningStart'));
+            $learningStart=$this->ReadPropertyInteger('LearningStart');
+            $start=max($end-604800,$learningStart);
             if ($start>=$end) throw new RuntimeException('Lernbeginn liegt in der Zukunft.');
             $by=array_column($profiles,null,'Room'); $rows=[]; $central=$this->central();
             if (!$central['OutdoorID']['ID']&&count($mapping['OutdoorIDs'])===1) {
@@ -217,17 +219,38 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             $previous=$history?[]:(json_decode($this->GetValue('Analysis'),true)?:[]);
             $archiveAt=$history?$now->format(DATE_ATOM):($previous['At']??null);
             $previousRows=array_column($previous['Rooms']??[],null,'Room');
-            $cache=[];
-            $get=static function(int $id) use (&$cache,$archives,$start,$end): array {
+            $cache=[]; $logging=[];
+            $checkLogging=static function(int $id) use (&$logging,$archives): array {
+                if (isset($logging[$id])) return $logging[$id];
+                $state='NotConfigured'; $selected=null;
+                if ($id>1&&IPS_VariableExists($id)) {
+                    $state=$archives?'Disabled':'ArchiveUnavailable'; $error=false;
+                    foreach ($archives as $archive) {
+                        try {
+                            if (AC_GetLoggingStatus($archive,$id)) { $state='Enabled'; $selected=$archive; break; }
+                        } catch(Throwable $e) { $error=true; }
+                    }
+                    if ($state!=='Enabled'&&$error) $state='Unknown';
+                }
+                return $logging[$id]=['VariableID'=>$id,'State'=>$state,'ArchiveID'=>$selected];
+            };
+            $get=static function(int $id) use (&$cache,$checkLogging,$start,$end,$learningStart): array {
                 if (!$id) return ['Rows'=>[],'QueryComplete'=>false];
                 if (isset($cache[$id])) return $cache[$id];
-                foreach ($archives as $archive) {
-                    try {
-                        if (AC_GetLoggingStatus($archive,$id)) return $cache[$id]=IPSAdaptiveHeatingData::history($archive,$id,$start,$end);
-                    } catch(Throwable $e) { continue; }
+                $state=$checkLogging($id);
+                if ($state['State']==='Enabled') {
+                    try { return $cache[$id]=IPSAdaptiveHeatingData::history($state['ArchiveID'],$id,$start,$end,$learningStart); }
+                    catch(Throwable $e) {}
                 }
-                return $cache[$id]=['Rows'=>[],'QueryComplete'=>false];
+                return $cache[$id]=['Rows'=>[],'QueryComplete'=>false,'BoundaryRecordUsed'=>false];
             };
+            $outBins=[]; $flowBins=[];
+            if ($history) {
+                $outHistory=$get((int)$central['OutdoorID']['ID']);
+                $flowHistory=$get((int)$central['FlowID']['ID']);
+                if ($outHistory['QueryComplete']) $outBins=IPSAHThermalModel::bins($outHistory['Rows'],$start,$end,-60,60);
+                if ($flowHistory['QueryComplete']) $flowBins=IPSAHThermalModel::bins($flowHistory['Rows'],$start,$end,0,100);
+            }
             foreach ($mapping['Rooms'] as $room) {
                 $name=$room['Room']; $p=$by[$name]??IPSAHRoomProfiles::make($name);
                 $p=array_replace(IPSAHRoomProfiles::make($name),$p);
@@ -242,7 +265,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 foreach ([$sensor,$demandID,$targetID] as $id) {
                     if ($id<=1||!IPS_VariableExists($id)||$end-(int)IPS_GetVariable($id)['VariableUpdated']>3600) $fresh=false;
                 }
-                $tstats=[]; $dstats=[]; $trend=null; $complete=false;
+                $tstats=[]; $dstats=[]; $trend=null; $complete=false; $model=[]; $roomLogging=[];
                 if ($history) {
                     $th=$get($sensor); $dh=$get($demandID);
                     $tstats=IPSAdaptiveHeatingData::stats($th['Rows'],$start,$end,-10,60);
@@ -251,10 +274,25 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                     $earlier=IPSAdaptiveHeatingData::stats($th['Rows'],$end-10800,$end-7200,-10,60);
                     if ($recent['CoveragePercent']>=75&&$earlier['CoveragePercent']>=75) $trend=round(($recent['Mean']-$earlier['Mean'])/2,2);
                     $complete=$th['QueryComplete']&&($p['Heating']==='Beobachtung'||$dh['QueryComplete']);
+                    $tstats['BoundaryRecordUsed']=$th['BoundaryRecordUsed']??false;
+                    $dstats['BoundaryRecordUsed']=$dh['BoundaryRecordUsed']??false;
+                    foreach (['isttemperatur','stellgroesse','solltemperatur','basissollwert','basissollwert_technisch','sollwertvorgabe','sollwerttaster','wochenplan','betriebsart','heizstatus'] as $role) {
+                        foreach ($c[$role]??[] as $candidate) $roomLogging[$role][]=$checkLogging((int)$candidate['ID']);
+                    }
+                    if ($p['Heating']!=='Beobachtung') {
+                        $model=IPSAHThermalModel::build(
+                            IPSAHThermalModel::bins($th['Rows'],$start,$end,-10,60),
+                            IPSAHThermalModel::bins($dh['Rows'],$start,$end,0,100),
+                            $outBins,$flowBins,$complete);
+                    }
                 } elseif (isset($previousRows[$name])) {
                     $old=$previousRows[$name];
                     if ((int)($old['SensorID']??0)===$sensor) $tstats=$old['TemperatureStats']??[];
                     if ((int)($old['DemandID']??0)===$demandID) $dstats=$old['DemandStats']??[];
+                    if ((int)($old['SensorID']??0)===$sensor&&(int)($old['DemandID']??0)===$demandID) {
+                        $model=$old['ThermalModel']??[]; $roomLogging=$old['ArchiveLogging']??[];
+                        $trend=$old['TrendKPerHour']??null; $complete=$old['QueryComplete']??false;
+                    }
                 }
                 $modeItems=$c['wochenplan']??[];
                 $actualMode=count($modeItems)===1?([1=>'Comfort',2=>'Standby',3=>'Eco'][(int)$modeItems[0]['CurrentValue']]??null):null;
@@ -263,15 +301,19 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 if ($modeConflict) $note.=' | Wochenplanentwurf weicht vom aktuellen Betriebsstatus ab';
                 if ($p['Heating']!=='Beobachtung'&&($dstats['CoveragePercent']??0)<60) $note.=' | Stellgrößenarchiv: geringe oder keine Abdeckung';
                 if ($history&&!$complete&&$p['Heating']!=='Beobachtung') $note.=' | Archivabfrage fehlt oder unvollständig';
+                $recommendation=IPSAHThermalModel::recommendation($p,$plan,$temp,$target,$demand,$fresh,$model,$modeConflict);
                 $rows[]=['Room'=>$name,'Regulator'=>$p['Regulator'],'Floor'=>$p['Floor'],'Heating'=>$p['Heating'],'ProfileConfigured'=>isset($by[$name]),
                     'SensorID'=>$sensor,'DemandID'=>$demandID,'TargetID'=>$targetID,'CurrentTemperature'=>$temp,'CurrentTarget'=>$target,'Demand'=>$demand,
-                    'ActualScheduleMode'=>$actualMode,'ScheduleModeConflict'=>$modeConflict,'TrendKPerHour'=>$trend,'TemperatureStats'=>$tstats,'DemandStats'=>$dstats,'Plan'=>$plan,'Fresh'=>$fresh,'QueryComplete'=>$complete,'Note'=>$note,'WriteEnabled'=>false];
+                    'ThermalModel'=>$model,'ComfortRecommendation'=>$recommendation,'ArchiveLogging'=>$roomLogging,'ActualScheduleMode'=>$actualMode,'ScheduleModeConflict'=>$modeConflict,'TrendKPerHour'=>$trend,'TemperatureStats'=>$tstats,'DemandStats'=>$dstats,'Plan'=>$plan,'Fresh'=>$fresh,'QueryComplete'=>$complete,'Note'=>$note,'WriteEnabled'=>false];
             }
             if ($history) foreach (['OutdoorID','FlowID','ReturnID','FlowTargetID'] as $key) {
                 $h=$get((int)$central[$key]['ID']);
                 $central[$key]['Stats']=IPSAdaptiveHeatingData::stats($h['Rows'],$start,$end,$key==='OutdoorID'?-60:0,$key==='OutdoorID'?60:100);
                 $central[$key]['QueryComplete']=$h['QueryComplete'];
+                $central[$key]['Stats']['BoundaryRecordUsed']=$h['BoundaryRecordUsed']??false;
             }
+            if ($history) foreach ($central as $key=>&$value) $value['ArchiveLogging']=$checkLogging((int)$value['ID']);
+            unset($value);
             $report=['At'=>$now->format(DATE_ATOM),'ArchiveAt'=>$archiveAt,'Start'=>$start,'End'=>$end,'Central'=>$central,'Rooms'=>$rows,'WriteEnabled'=>false];
             $previewRows=[];
             foreach ($profiles as $p) $previewRows[]=IPSAHRoomProfiles::preview($p,$points,$now);
@@ -315,7 +357,12 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 $covered=($row['DemandStats']['CoveragePercent']??0)>0;
                 $html.='<div>Ø Stellgröße: '.$n($row['DemandStats']['Mean']??null,'%').' · längste Pause: '.$n($covered?($row['DemandStats']['LongestZeroHours']??null):null,'h').' · Abdeckung: '.$n($row['DemandStats']['CoveragePercent']??null,'%').'</div>';
             }
-            $html.='<p style="font-size:13px">'.$esc($row['Note']).'</p></section>';
+            if (!empty($row['ThermalModel'])) {
+                $model=$row['ThermalModel']; $g=$model['Groups'];
+                $quality=['Insufficient'=>'Zu wenig Daten','Indicative'=>'Erste Beobachtungen','GoodObservation'=>'Gute Beobachtungsbasis'][$model['Quality']]??'Unbekannt';
+                $html.='<div style="border-top:1px solid #8885;margin-top:8px;padding-top:8px"><b>Raummodell: '.$esc($quality).'</b> · '.$esc($model['PairedHours']).' h<br>Bei Heizanforderung: '.$n($g['HeatingDemand']['MeanKPerHour'],'K/h').' · ohne Anforderung: '.$n($g['NoDemandThreeHours']['MeanKPerHour'],'K/h').'<br>Nach Heizanforderung: '.$n($g['AfterDemand']['MeanKPerHour'],'K/h').'</div>';
+            }
+            $html.='<p style="font-size:13px">'.$esc($row['Note']).'</p><p style="font-size:13px;border-left:3px solid #789;padding-left:8px">'.$esc($row['ComfortRecommendation']).'</p></section>';
         }
         return $html.'</div><p style="font-size:12px">Bodentemperatur wird nicht gemessen. Keine automatische Ansteuerung.</p></div>';
     }

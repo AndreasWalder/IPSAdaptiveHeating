@@ -172,7 +172,7 @@ final class IPSAdaptiveHeatingData
         return ['Rooms'=>$result,'OutdoorIDs'=>array_values($outdoor),'UnassignedIDs'=>array_values(array_diff(array_keys($vars),array_keys($assigned)))];
     }
 
-    public static function history(int $archive,int $id,int $start,int $end): array
+    public static function history(int $archive,int $id,int $start,int $end,int $learningStart=0): array
     {
         $rows=[]; $complete=true; $windows=[];
         for ($t=$start;$t<=$end;$t+=86400) $windows[]=[$t,min($t+86399,$end)];
@@ -185,7 +185,22 @@ final class IPSAdaptiveHeatingData
             if (count($part)>=10000) $complete=false;
             foreach ($part as $r) if ($r['TimeStamp']>=$start&&$r['TimeStamp']<=$end) $rows[]=$r;
         }
-        return ['Rows'=>$rows,'QueryComplete'=>$complete];
+        // Symcon logs changes, not repeated updates. Read one boundary record only
+        // to account for its documented duration inside the requested window.
+        // Never extend a record artificially or include time before LearningStart.
+        $anchor=false;
+        if ($complete&&$start>1&&($learningStart===0||$learningStart<$start)) {
+            try {
+                $prior=AC_GetLoggedValues($archive,$id,$learningStart,$start-1,1);
+                if (is_array($prior)&&isset($prior[0]['TimeStamp'],$prior[0]['Duration'])) {
+                    $r=$prior[0]; $ts=(int)$r['TimeStamp'];
+                    if ($ts<$start&&$ts>=$learningStart&&$ts+max(0,(int)$r['Duration'])>$start) {
+                        $rows[]=$r; $anchor=true;
+                    }
+                }
+            } catch(Throwable $e) { $complete=false; }
+        }
+        return ['Rows'=>$rows,'QueryComplete'=>$complete,'BoundaryRecordUsed'=>$anchor];
     }
 
     public static function stats(array $rows,int $start,int $end,float $low=-60,float $high=150): array
