@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.18 (Build 19) · Feuchte-, Sensor- und Komfortdiagnose mit Langzeitvergleich. Keine KNX-Ansteuerung."
+      "caption": "V0.19 · Umweltmesswerte, Langzeitkomfort und Datenqualität. Keine KNX-Ansteuerung."
     },
     {
       "type": "SelectObject",
