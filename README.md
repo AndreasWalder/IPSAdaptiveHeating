@@ -1,4 +1,4 @@
-# IPSAdaptiveHeating 0.10
+# IPSAdaptiveHeating 0.11
 
 Lokale Heizungsanalyse für IP-Symcon ab 8.1. Die KNX-Grundregelung bleibt unverändert. Dieses Projekt liest Werte, erstellt Wochenplanentwürfe und diagnostische Empfehlungen, steuert aber keine Heizungsaktoren, Pumpen, Mischer oder Wärmeerzeuger an.
 
@@ -39,3 +39,7 @@ Die Aktion „Alles automatisch aus Objektbaum übernehmen“ liest den aktuelle
 ## Diagnose v0.10
 
 Nach der Übernahme wird eine neue Archivanalyse angefordert. Das Dashboard wird auch bei Live-Scans aktualisiert und kennzeichnet den Archivstand. Reine Statusobjekte sind keine Räume. Bei fehlender Archivabdeckung ist die längste Pause unbekannt. Der aktuelle Wochenplanstatus wird separat vom Entwurf angezeigt; Abweichungen werden gemeldet, nicht korrigiert. Die Heizungssteuerung bleibt unverändert.
+
+## Gesamtanalyse v0.11
+
+„Alles aktualisieren und Gesamtanalyse (JSON) herunterladen“ erstellt einen frischen Live-Scan und eine 7-Tage-Auswertung im selben Durchlauf. Die Datei `IPSAdaptiveHeating_Analyse.json` enthält Modulversion, Zeitstempel, Status, Heizungs-Einstellungen, Raumprofile, Wochenplanentwürfe, Zuordnung, Vorschau, Archivstatistiken, Live-Werte und zusammengefasste Warnungen. Sie wird über die Symcon-Konsole lokal heruntergeladen; keine externe Übermittlung. Der gleiche Export steht nach jeder erfolgreichen Archivanalyse unter der String-Variable „Gesamtanalyse für ChatGPT (JSON)“ zur Verfügung. Das Formular verwendet den seit Symcon 7.0 dokumentierten Data-URL-Download. Bei einem Fehler wird kein alter Bericht als frisch heruntergeladen. Die Aktualisierung ändert keine gespeicherten Profile, keine Heizungsereignisse und keine KNX-Werte. Die separate Importaktion dient weiterhin der bewussten Neueinrichtung und ist für reguläre Analysen nicht erforderlich. Vor der Aktualisierung noch nicht gespeicherte Änderungen übernehmen. Der Bericht enthält keine vollständigen Backups, Skripte oder Zugangsdaten, aber anlagenspezifische Diagnosedaten; vor Weitergabe prüfen. Test: `php tests/diagnostic_report.php`.

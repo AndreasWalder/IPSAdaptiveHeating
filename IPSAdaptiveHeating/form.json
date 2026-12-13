@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.10 · Einmal alles aus dem Heizungsobjektbaum übernehmen. Bodenbeläge und Komfortvorgaben aus Anlagenkonfiguration; Wochenpläne live als Entwurf. Keine KNX-Ansteuerung."
+      "caption": "V0.11 · Heizungsanalyse. Gesamtanalyse mit einem Klick aktualisieren und als JSON herunterladen. Keine KNX-Ansteuerung."
     },
     {
       "type": "SelectObject",
@@ -404,8 +404,19 @@
   "actions": [
     {
       "type": "Button",
+      "caption": "Alles aktualisieren und Gesamtanalyse (JSON) herunterladen",
+      "download": "IPSAdaptiveHeating_Analyse.json",
+      "onClick": "IPSAH_RefreshDiagnosticReport($id);"
+    },
+    {
+      "type": "Label",
+      "caption": "Aktualisiert Live-Werte, Raumzuordnung, Wochenplanvorschau und 7-Tage-Archiv. Gespeicherte Einstellungen bleiben unverändert. Die JSON-Datei enthält nur Heizungsdiagnose und wird lokal heruntergeladen."
+    },
+    {
+      "type": "Button",
       "caption": "Alles automatisch aus Objektbaum übernehmen",
-      "onClick": "IPSAH_LoadInstallationDefaults($id);"
+      "onClick": "IPSAH_LoadInstallationDefaults($id);",
+      "confirm": "Raumprofile und Wochenplanentwürfe erneut aus der Anlage übernehmen? Bereits bearbeitete Entwürfe können überschrieben werden."
     }
   ]
 }
