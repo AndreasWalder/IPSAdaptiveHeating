@@ -132,7 +132,12 @@ final class IPSAdaptiveHeatingData
                     if ($numeric&&strpos((string)$v['FormattedValue'],'%')!==false&&preg_match('/^(.+?)\s+\(([^)]+)\)\s+Stellgröße$/iu',$name,$m)) $add($m[1],'stellgroesse',$id,$m[2]);
                     break;
                 case 'Zentral':
-                    if (preg_match('/^(.+?)\s+Betriebsart$/iu',$name,$m)) $add($m[1],'betriebsart',$id);
+                    if (preg_match('/^(.+?)\s+Betriebsart$/iu',$name,$m)) {
+                        $room=self::normalizeRoom($m[1]);
+                        // A numbered mode object is not a separate room if the base room is known.
+                        if (preg_match('/^(.+?)\s+\d+$/u',$room,$baseName)&&in_array($baseName[1],$known,true)) $room=$baseName[1];
+                        $add($room,'betriebsart',$id);
+                    }
                     break;
                 case 'Status':
                     if (preg_match('/^(.+?)\s+Status$/iu',$name,$m)) $add($m[1],'heizstatus',$id);

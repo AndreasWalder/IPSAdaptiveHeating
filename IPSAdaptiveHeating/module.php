@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/../libs/HeatingData.php';
 require_once __DIR__.'/../libs/RoomProfiles.php';
+require_once __DIR__.'/../libs/InstallationImport.php';
 
 class IPSAdaptiveHeating extends IPSModuleStrict
 {
@@ -81,53 +82,43 @@ class IPSAdaptiveHeating extends IPSModuleStrict
     {
         try {
             $path=__DIR__.'/../config/Anlagenkonfiguration.json';
-            if (!is_file($path)||!is_readable($path)) throw new RuntimeException('Keine Anlagenkonfiguration im Modulordner vorhanden. Alternativ lokale JSON-Datei importieren.');
-            $raw=file_get_contents($path);
-            if ($raw===false||strlen($raw)>2000000) throw new RuntimeException('Anlagenkonfiguration nicht lesbar oder zu groß.');
+            $raw=is_readable($path)?file_get_contents($path):false;
+            if ($raw===false||strlen($raw)>2000000) throw new RuntimeException('Anlagenkonfiguration fehlt oder ist nicht lesbar.');
             $d=json_decode($raw,true,512,JSON_THROW_ON_ERROR);
-            $defaults=$d['RoomProfiles']??[]; $plans=$d['SchedulePoints']??[];
-            if (!is_array($defaults)||!$defaults||!is_array($plans)) throw new RuntimeException('Anlagenkonfiguration ungültig.');
-            IPSAHRoomProfiles::validate($defaults,$plans);
-            [$profiles,$points]=$this->config();
-            $root=$d['RootID']??0;
-            if (!is_int($root)||$root<=1||!IPS_ObjectExists($root)||IPS_GetObject($root)['ObjectType']!==0) throw new RuntimeException('Heizungs-Elternobjekt aus der Anlagenkonfiguration nicht gefunden.');
-            $current=$this->ReadPropertyInteger('RootID');
-            if ($current!==0&&$current!==$root) throw new RuntimeException('Anlagenkonfiguration gehört zu einem anderen Heizungszweig.');
+            $defaults=$d['RoomProfiles']??[];
+            if (!is_array($defaults)||!$defaults) throw new RuntimeException('Anlagenkonfiguration ungültig.');
+            IPSAHRoomProfiles::validate($defaults,[]);
+            [$existing,$oldPoints]=$this->config();
+            $root=$this->ReadPropertyInteger('RootID');
+            if (!$root) $root=(int)($d['RootID']??0);
+            if ($root!==(int)($d['RootID']??0)) throw new RuntimeException('Anlagenkonfiguration gehört zu einem anderen Heizungszweig.');
             IPSAdaptiveHeatingData::validateRoot($root,$this->InstanceID);
-            $existing=array_column($profiles,null,'Room');
-            $added=[]; $warnings=[]; $ids=[];
-            foreach ($defaults as $p) {
-                if (isset($existing[$p['Room']])) continue;
-                foreach (['SensorID','DemandID'] as $key) {
-                    $id=(int)($p[$key]??0);
-                    if ($id>0&&!IPS_VariableExists($id)) {
-                        $warnings[]=$p['Room'].': '.$key.' nicht gefunden, automatische Zuordnung verwenden.';
-                        $p[$key]=0;
-                    }
-                }
-                $profiles[]=$p; $added[$p['Room']]=true;
-            }
-            $n=0;
-            foreach ($plans as $s) {
-                if (!isset($added[$s['Room']])) continue;
-                $points[]=$s; $n++;
-            }
-            if ($current===0) $ids['RootID']=$root;
-            foreach (['OutdoorID','FlowID','ReturnID','FlowTargetID','PumpID','PumpRequestID'] as $key) {
-                if ($this->ReadPropertyInteger($key)!==0) continue;
-                $id=$d[$key]??0;
-                if (is_int($id)&&$id>1&&IPS_VariableExists($id)) $ids[$key]=$id;
-                elseif ($id!==0) $warnings[]=$key.' nicht gefunden, bleibt offen.';
-            }
+            $scan=IPSAdaptiveHeatingData::scan($root,$this->InstanceID);
+            $mapping=IPSAdaptiveHeatingData::candidates($scan);
+            if (!$mapping['Rooms']) throw new RuntimeException('Keine Raumdaten im Heizungszweig gefunden.');
+            $result=IPSAHInstallationImport::profiles($scan,$mapping,$defaults,$existing);
+            $profiles=$result['Profiles'];
+            $schedules=IPSAHInstallationImport::readSchedules($scan,$profiles,$oldPoints);
+            $points=$schedules['Points'];
             IPSAHRoomProfiles::validate($profiles,$points);
+            $warnings=array_merge($result['Warnings'],$schedules['Warnings']);
+            $ids=['RootID'=>$root];
+            foreach (['OutdoorID','FlowID','ReturnID','FlowTargetID','PumpID','PumpRequestID'] as $key) {
+                $id=$this->ReadPropertyInteger($key);
+                if ($id>1&&IPS_VariableExists($id)&&!IPSAdaptiveHeatingData::isInSubtree($id,$this->InstanceID)) continue;
+                $id=(int)($d[$key]??0);
+                if ($id>1&&IPS_VariableExists($id)&&!IPSAdaptiveHeatingData::isInSubtree($id,$this->InstanceID)) $ids[$key]=$id;
+                else $warnings[]=$key.' nicht gefunden.';
+            }
             $newProfiles=$this->json($profiles); $newPoints=$this->json($points);
-            // Nur eigene Modul-Eigenschaften; keine Aktor-, Pumpen- oder Wochenplan-Schreibzugriffe.
+            // Changes affect only this analysis module; existing heating events are read, never modified.
             foreach ($ids as $key=>$id) IPS_SetProperty($this->InstanceID,$key,$id);
             IPS_SetProperty($this->InstanceID,'RoomProfiles',$newProfiles);
             IPS_SetProperty($this->InstanceID,'SchedulePoints',$newPoints);
             IPS_ApplyChanges($this->InstanceID);
+            $this->Scan();
             $this->ReloadForm();
-            echo count($added).' Räume und '.$n.' Wochenplanpunkte ergänzt, '.count($ids).' zentrale Zuordnungen gesetzt. Bereits konfigurierte Räume und Wochenpläne bleiben erhalten.';
+            echo count($profiles).' Raumprofile übernommen; '.$schedules['Imported'].' Wochenpläne live gelesen, '.count($points).' Schaltpunkte als Entwurf gespeichert.';
             if ($warnings) echo "\n".implode("\n",$warnings);
         } catch(Throwable $e) { echo 'Übernahme nicht möglich: '.$e->getMessage(); }
     }

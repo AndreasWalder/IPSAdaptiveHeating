@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.8 · Heizungsanalyse. Instanz auch im Heizungszweig möglich. Anlagenkonfiguration mit einem Klick übernehmen (unten). Keine KNX-Ansteuerung."
+      "caption": "V0.9 · Einmal alles aus dem Heizungsobjektbaum übernehmen. Bodenbeläge und Komfortvorgaben aus Anlagenkonfiguration; Wochenpläne live als Entwurf. Keine KNX-Ansteuerung."
     },
     {
       "type": "SelectObject",
@@ -404,43 +404,8 @@
   "actions": [
     {
       "type": "Button",
-      "caption": "Anlagenkonfiguration automatisch übernehmen",
+      "caption": "Alles automatisch aus Objektbaum übernehmen",
       "onClick": "IPSAH_LoadInstallationDefaults($id);"
-    },
-    {
-      "type": "Button",
-      "caption": "Räume automatisch ergänzen (gespeicherte Konfiguration)",
-      "onClick": "IPSAH_Discover($id);"
-    },
-    {
-      "type": "Button",
-      "caption": "Objektbaum scannen",
-      "onClick": "IPSAH_Scan($id);"
-    },
-    {
-      "type": "Button",
-      "caption": "7 Tage analysieren",
-      "onClick": "IPSAH_Analyze($id);"
-    },
-    {
-      "type": "Button",
-      "caption": "Wochenplanvorschau aktualisieren",
-      "onClick": "IPSAH_Preview($id);"
-    },
-    {
-      "type": "Label",
-      "caption": "Optional: lokale JSON-Konfiguration importieren (ersetzt nur die Einstellungen dieser Instanz)."
-    },
-    {
-      "type": "SelectFile",
-      "name": "ImportFile",
-      "caption": "Lokale Profil-Datei",
-      "extensions": ".json"
-    },
-    {
-      "type": "Button",
-      "caption": "Profile und Wochenplanentwürfe importieren",
-      "onClick": "IPSAH_ImportConfiguration($id, $ImportFile);"
     }
   ]
 }

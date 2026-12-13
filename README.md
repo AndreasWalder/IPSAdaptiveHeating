@@ -1,4 +1,4 @@
-# IPSAdaptiveHeating 0.8
+# IPSAdaptiveHeating 0.9
 
 Lokale Heizungsanalyse für IP-Symcon ab 8.1. Die KNX-Grundregelung bleibt unverändert. Dieses Projekt liest Werte, erstellt Wochenplanentwürfe und diagnostische Empfehlungen, steuert aber keine Heizungsaktoren, Pumpen, Mischer oder Wärmeerzeuger an.
 
@@ -31,3 +31,7 @@ Persönliche Anlagenkonfigurationen, Skript-Backups, ETS-Berichte, IDs und Zugan
 Wenn eine lokale Datei `config/Anlagenkonfiguration.json` im Modulordner existiert, kann sie mit der gleichnamigen Aktion in die Instanz übernommen werden. Vorher ungespeicherte Änderungen übernehmen. Die Aktion ergänzt fehlende Raumprofile, deren Wochenplanentwürfe und noch nicht konfigurierte Zentralvariablen; bereits vorhandene Raumprofile, Wochenplanentwürfe und Zuordnungen bleiben bestehen. Die Instanzkonfiguration wird neu geladen. Nicht vorhandene Variablen werden gemeldet. Die erkannten Zuordnungen sind in der Diagnose zu prüfen. Es erfolgen keine Schreibzugriffe auf KNX oder bestehende Heizungswochenpläne. Keine persönlichen Konfigurationsdateien in öffentlichen Repositories speichern.
 
 Der Regressionstest `php tests/scan_exclusion.php` verwendet einen simulierten Objektbaum für die Platzierung innerhalb und außerhalb des Heizungszweigs, den Ausschluss eigener Unterobjekte und Links sowie die Ablehnung eines ungültigen Scan-Roots.
+
+## Ein-Klick-Import (v0.9)
+
+Die Aktion „Alles automatisch aus Objektbaum übernehmen“ liest den aktuellen Heizungszweig und die bestehenden Wochenplanereignisse. Bekannte Bodenbeläge, Reglerprofile, Tag-/Nachtzeiten und Komfortvorgaben aus der lokalen Anlagenkonfiguration korrigieren zuvor leer erkannte Raumprofile. Gespeicherte plausible Komfortwerte aus dem Heizungszweig haben Vorrang; ein gesetztes Minimum wird berücksichtigt. Die Aktion erneuert Raumprofile und Wochenplanentwürfe; manuell bearbeitete Entwürfe können dabei überschrieben werden. Nicht eindeutig übertragbare Wochenpläne werden gemeldet, vorhandene Entwürfe dieser Räume bleiben bestehen. Die originalen Heizungsereignisse bleiben unverändert. Eine erfolgreiche Übernahme startet einen Live-Scan und lädt das Formular neu. Archivanalysen laufen weiterhin über den konfigurierten Timer. Die anderen Importaktionen sind nicht mehr im Formular sichtbar.
