@@ -8,6 +8,7 @@ require_once __DIR__.'/../libs/ThermalModel.php';
 require_once __DIR__.'/../libs/AdvancedAnalysis.php';
 require_once __DIR__.'/../libs/WeeklyDraft.php';
 require_once __DIR__.'/../libs/Progress.php';
+require_once __DIR__.'/../libs/Environment.php';
 
 class IPSAdaptiveHeating extends IPSModuleStrict
 {
@@ -15,6 +16,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
     {
         parent::Create();
         foreach (['RootID','OutdoorID','FlowID','ReturnID','FlowTargetID','PumpID','PumpRequestID','LearningStart'] as $key) $this->RegisterPropertyInteger($key,0);
+        $this->RegisterPropertyInteger('HumidityRootID',0);
         $this->RegisterPropertyBoolean('Monitor',false);
         $this->RegisterPropertyBoolean('AutoAnalysis',false);
         $this->RegisterPropertyString('RoomProfiles','[]');
@@ -247,6 +249,20 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             [$profiles,$points]=$this->config();
             $scan=IPSAdaptiveHeatingData::scan($this->root(),$this->InstanceID);
             $mapping=IPSAdaptiveHeatingData::candidates($scan); $now=$this->now(); $end=$now->getTimestamp();
+            $humidityRoot=$this->ReadPropertyInteger('HumidityRootID');
+            $humidity=IPSAHEnvironment::humidityCandidates($scan,$profiles);
+            $humidityScope='HeatingBranch';$humidityError=null;
+            if ($humidityRoot>1&&$humidityRoot!==$this->root()) {
+                try {
+                    $extra=IPSAHEnvironment::humidityCandidates(IPSAdaptiveHeatingData::scan($humidityRoot,$this->InstanceID),$profiles);
+                    foreach ($extra['Rooms'] as $name=>$items) {
+                        $merged=array_column(array_merge($humidity['Rooms'][$name]??[],$items),null,'ID');
+                        $humidity['Rooms'][$name]=array_values($merged);
+                    }
+                    $humidity['UnassignedCount']+=$extra['UnassignedCount'];$humidityScope='HeatingAndSelectedBranch';
+                } catch(Throwable $e) { $humidityError='Zusätzlicher Feuchtezweig nicht lesbar'; }
+            }
+            $mappingByRoom=array_column($mapping['Rooms'],null,'Room');
             // Read the original schedule separately; never replace the saved draft during diagnostics.
             $liveSchedules=IPSAHInstallationImport::readSchedules($scan,$profiles,[]);
             $learningStart=$this->ReadPropertyInteger('LearningStart');
@@ -398,10 +414,14 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             }
             foreach ($rows as &$row) {
                 $row['TargetComparison']=IPSAHProgress::comparison($row);
+                $row['SensorQuality']=IPSAHEnvironment::sensors($mappingByRoom[$row['Room']]['Candidates']['isttemperatur']??[],(int)$row['SensorID'],$end);
+                $row['Humidity']=IPSAHEnvironment::humidity($humidity['Rooms'][$row['Room']]??[],$row,$end);
+                $row['PlanComfortAssessment']=IPSAHEnvironment::comfort($row);
                 $day=$row['DayNightAnalysis']['Periods']['Day']??[];$night=$row['DayNightAnalysis']['Periods']['Night']??[];
                 $row['OtherHeatObservation']=['DayHours'=>$day['WarmingWithoutDemandHours']??null,'NightHours'=>$night['WarmingWithoutDemandHours']??null,
                     'DayComparableHours'=>$day['ComparablePauseHours']??null,'NightComparableHours'=>$night['ComparablePauseHours']??null,
                     'SolarAttributionConfirmed'=>false];
+                $row['OtherHeatComparison']=IPSAHEnvironment::otherHeat($row);
             }
             unset($row);
             $report=['At'=>$now->format(DATE_ATOM),'ArchiveAt'=>$archiveAt,'Start'=>$start,'End'=>$end,'Central'=>$central,'Rooms'=>$rows,'LiveScheduleAudit'=>$liveSchedules['Audit'],'LiveScheduleWarnings'=>$liveSchedules['Warnings'],'AutomaticWeeklyDraft'=>$weekly,'ArchiveChecklist'=>IPSAHAdvancedAnalysis::archiveChecklist($rows,$central),'WriteEnabled'=>false];
@@ -439,7 +459,14 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             } else {
                 foreach (['LearningProgress','BasementHistory','CentralDiagnostics'] as $key) $report[$key]=$previous[$key]??[];
             }
+            $report['HumidityDiscovery']=['Scope'=>$humidityScope,'UnassignedCount'=>$humidity['UnassignedCount'],'Error'=>$humidityError,
+                'RoomsWithHumidity'=>count(array_filter($rows,static fn($r)=>$r['Humidity']['State']==='HumidityAvailable'))];
+            $report['StableModelPreference']=$history?IPSAHEnvironment::stableModels($report['LearningProgress'],$report):($previous['StableModelPreference']??[]);
             $report['PrioritizedIssues']=IPSAHProgress::issues($report);
+            foreach ($rows as $row) {
+                if ($row['SensorQuality']['ReviewSpread']) $report['PrioritizedIssues'][]=['Priority'=>'Medium','Scope'=>$row['Room'],'Code'=>'SENSOR_SPREAD','Detail'=>'Frische Raumfühler weichen um '.$row['SensorQuality']['SpreadK'].' K voneinander ab.'];
+                if ($row['Humidity']['HighHumidityObservation']===true) $report['PrioritizedIssues'][]=['Priority'=>'Medium','Scope'=>$row['Room'],'Code'=>'HUMIDITY_REVIEW','Detail'=>'Momentane relative Luftfeuchte ab 60 %; Verlauf und Oberflächen prüfen.'];
+            }
             $previewRows=[];
             foreach ($profiles as $p) $previewRows[]=IPSAHRoomProfiles::preview($p,$points,$now);
             $preview=['At'=>$report['At'],'Rooms'=>$previewRows,'AutomaticWeeklyDraft'=>$weekly,'WriteEnabled'=>false];
@@ -447,7 +474,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             $export=null;
             if ($history) {
                 $settings=[];
-                foreach (['RootID','OutdoorID','FlowID','ReturnID','FlowTargetID','PumpID','PumpRequestID','LearningStart'] as $key) $settings[$key]=$this->ReadPropertyInteger($key);
+                foreach (['RootID','OutdoorID','FlowID','ReturnID','FlowTargetID','PumpID','PumpRequestID','LearningStart','HumidityRootID'] as $key) $settings[$key]=$this->ReadPropertyInteger($key);
                 foreach (['Monitor','AutoAnalysis'] as $key) $settings[$key]=$this->ReadPropertyBoolean($key);
                 $export=IPSAHDiagnosticReport::encode(IPSAHDiagnosticReport::build($report,$mapping,$profiles,$points,$preview,$settings,$status));
             }
@@ -489,6 +516,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         $html.='<details><summary>Archivierungs-Checkliste</summary>';
         foreach ($r['ArchiveChecklist'] as $entry) $html.='<div>'.$esc($entry['Room'].' · '.$entry['Role'].' · ID '.$entry['VariableID'].' · '.$entry['State']).'</div>';
         $html.='</details></div>';
+        $html.='<p><b>Feuchte:</b> '.$esc($r['HumidityDiscovery']['RoomsWithHumidity']??0).' Räume mit gültigem Feuchtewert. Keine Oberflächentemperaturmessung.</p>';
         $html.='<p><b>Lernhistorie:</b> '.$esc($r['LearningProgress']['StoredDays']??0).' gespeicherte Tage · '.$esc($r['LearningProgress']['ComparableWindows']??0).' getrennte Archivfenster</p>';
         $html.='<details><summary>Priorisierte Hinweise ('.count($r['PrioritizedIssues']??[]).')</summary>';
         foreach ($r['PrioritizedIssues']??[] as $issue) $html.='<div>'.$esc(($issue['Priority']==='High'?'Hoch':'Mittel').' · '.$issue['Scope'].' · '.$issue['Detail']).'</div>';
@@ -534,6 +562,12 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             $pause=$row['PauseStatistics']??[];
             if ($pause) $html.='<div style="font-size:12px">Pausen ab 4 h: '.$esc($pause['SegmentsAtLeast4h']).' · ab 12 h: '.$esc($pause['SegmentsAtLeast12h']).'</div>';
             if (($row['TemperatureSensorCheck']['State']??'')==='ConstantValueReview') $html.='<div>Temperaturwert im Archiv unverändert – prüfen</div>';
+            $hum=$row['Humidity']??[];
+            if (($hum['State']??'')==='HumidityAvailable') $html.='<div>Luftfeuchte: '.$n($hum['RelativeHumidity'],'%').' · Taupunkt: '.$n($hum['DewPointC'],'°C').'</div>';
+            elseif (strpos($row['Room'],'Keller ')===0) $html.='<div>Feuchtdiagnose: '.$esc($hum['State']??'Missing').'</div>';
+            if ($row['SensorQuality']['ReviewSpread']??false) $html.='<div>Fühlerabweichung: '.$n($row['SensorQuality']['SpreadK'],'K').'</div>';
+            $assessment=$row['PlanComfortAssessment']??[];
+            if (($assessment['RoomMinusPlanK']??null)!==null) $html.='<div>Raumtemperatur minus Plan: '.$n($assessment['RoomMinusPlanK'],'K').'</div>';
             $series=$row['RecentTemperatures']??[];
             $values=array_values(array_filter(array_column($series,'Temperature'),static fn($x)=>$x!==null));
             if ($values) {

@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.17 · Automatischer Wochenplan, Archiv-Assistent und Langzeitanalyse. Keine KNX-Ansteuerung."
+      "caption": "V0.18 · Feuchte-, Sensor- und Komfortdiagnose mit Langzeitvergleich. Keine KNX-Ansteuerung."
     },
     {
       "type": "SelectObject",
@@ -18,6 +18,11 @@
       "type": "CheckBox",
       "name": "AutoAnalysis",
       "caption": "Archiv-Analyse alle 30 Minuten"
+    },
+    {
+      "type": "SelectObject",
+      "name": "HumidityRootID",
+      "caption": "Zusätzlicher Feuchtesensor-Zweig (optional; 0 = nur Heizungszweig)"
     },
     {
       "type": "SelectVariable",

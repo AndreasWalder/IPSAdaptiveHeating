@@ -8,7 +8,7 @@ final class IPSAHDiagnosticReport
         // Explicit configuration allowlist: no complete system/instance backups, credentials or scripts.
         $profileKeys=array_fill_keys(['Room','Floor','WarmDay','MinimumEnabled','Minimum','DayStart','DayEnd','Comfort','Eco','Standby','Regulator','Heating','SensorID','DemandID'],true);
         $pointKeys=array_fill_keys(['Room','Day','Time','Mode','Target'],true);
-        $settingKeys=array_fill_keys(['RootID','OutdoorID','FlowID','ReturnID','FlowTargetID','PumpID','PumpRequestID','LearningStart','Monitor','AutoAnalysis'],true);
+        $settingKeys=array_fill_keys(['RootID','OutdoorID','FlowID','ReturnID','FlowTargetID','PumpID','PumpRequestID','LearningStart','HumidityRootID','Monitor','AutoAnalysis'],true);
         $profiles=array_map(static fn($p)=>array_intersect_key($p,$profileKeys),$profiles);
         $points=array_map(static fn($p)=>array_intersect_key($p,$pointKeys),$points);
         $warnings=[]; $heated=0; $monitored=0; $conflicts=0; $quality=[]; $disabled=[]; $forecastStates=[]; $scheduleStates=[]; $selectedModels=[];
@@ -60,10 +60,10 @@ final class IPSAHDiagnosticReport
                 $warnings[]=['Room'=>$room['Room'],'Code'=>'MAPPING_REVIEW','Detail'=>$issue];
             }
         }
-        return ['SchemaVersion'=>1,'Module'=>'IPSAdaptiveHeating','ModuleVersion'=>'0.17','GeneratedAt'=>$analysis['At'],
+        return ['SchemaVersion'=>1,'Module'=>'IPSAdaptiveHeating','ModuleVersion'=>'0.18','GeneratedAt'=>$analysis['At'],
             'Status'=>$status,'WriteEnabled'=>false,
             'Summary'=>['AnalyzedRooms'=>count($analysis['Rooms']),'HeatedRooms'=>$heated,'MonitoredRooms'=>$monitored,
-                'ConfiguredRooms'=>count($profiles),'SchedulePoints'=>count($points),'ScheduleConflicts'=>$conflicts,'Warnings'=>count($warnings),'ThermalModelQuality'=>$quality,'RoomVariablesLoggingNotEnabled'=>count($disabled),'ForecastValidationStates'=>$forecastStates,'LiveScheduleStates'=>$scheduleStates,'SelectedModelsByHorizon'=>$selectedModels,'ArchiveChecklistCount'=>count($analysis['ArchiveChecklist']??[]),'AutomaticWeeklyDraftPoints'=>count($analysis['AutomaticWeeklyDraft']['Points']??[]),'LearningStoredDays'=>$analysis['LearningProgress']['StoredDays']??0,'LearningComparisonWindows'=>$analysis['LearningProgress']['ComparableWindows']??0,'PrioritizedIssueCount'=>count($analysis['PrioritizedIssues']??[])],
+                'ConfiguredRooms'=>count($profiles),'SchedulePoints'=>count($points),'ScheduleConflicts'=>$conflicts,'Warnings'=>count($warnings),'ThermalModelQuality'=>$quality,'RoomVariablesLoggingNotEnabled'=>count($disabled),'ForecastValidationStates'=>$forecastStates,'LiveScheduleStates'=>$scheduleStates,'SelectedModelsByHorizon'=>$selectedModels,'ArchiveChecklistCount'=>count($analysis['ArchiveChecklist']??[]),'AutomaticWeeklyDraftPoints'=>count($analysis['AutomaticWeeklyDraft']['Points']??[]),'LearningStoredDays'=>$analysis['LearningProgress']['StoredDays']??0,'LearningComparisonWindows'=>$analysis['LearningProgress']['ComparableWindows']??0,'PrioritizedIssueCount'=>count($analysis['PrioritizedIssues']??[]),'RoomsWithHumidity'=>$analysis['HumidityDiscovery']['RoomsWithHumidity']??0],
             'Settings'=>array_intersect_key($settings,$settingKeys),'RoomProfiles'=>$profiles,'SchedulePoints'=>$points,
             'Mapping'=>$mapping,'SchedulePreview'=>$preview,'Analysis'=>$analysis,'Warnings'=>$warnings];
     }

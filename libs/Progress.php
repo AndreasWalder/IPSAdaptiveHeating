@@ -49,7 +49,7 @@ final class IPSAHProgress
             foreach ($r['MultiHorizonValidation']??[] as $h) {
                 if (($h['State']??'')!=='Evaluated') continue;
                 $horizons[(string)$h['HorizonHours']]=['Model'=>$h['SelectedModel'],'MAE'=>$h['SelectedTestMAE'],
-                    'BaselineMAE'=>$h['TestMAE']['Persistence']??null,'Samples'=>$h['TestSamples']];
+                    'BaselineMAE'=>$h['TestMAE']['Persistence']??null,'Samples'=>$h['TestSamples'],'CandidateMAE'=>$h['TestMAE']??[]];
             }
             $rooms[$r['Room']]=['Quality'=>$r['ThermalModel']['Quality']??'Insufficient',
                 'PairedHours'=>$r['ThermalModel']['PairedHours']??0,'Horizons'=>$horizons];
