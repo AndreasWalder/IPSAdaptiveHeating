@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.14 · Heizungsanalyse. Gesamtanalyse mit einem Klick aktualisieren und als JSON herunterladen. Keine KNX-Ansteuerung."
+      "caption": "V0.15 · Automatischer Wochenplan-Entwurf und Heizungsanalyse. Keine KNX-Ansteuerung."
     },
     {
       "type": "SelectObject",
@@ -291,7 +291,7 @@
     {
       "type": "List",
       "name": "SchedulePoints",
-      "caption": "Wochenplan-Entwurf: Sollwertwechsel (keine Ausführung)",
+      "caption": "Importierter Wochenplan (Vergleichsdaten, keine Ausführung)",
       "rowCount": 10,
       "add": true,
       "delete": true,
@@ -410,7 +410,7 @@
     },
     {
       "type": "Label",
-      "caption": "Aktualisiert Live-Werte, Raumzuordnung, Wochenplanvorschau und 7-Tage-Archiv. Gespeicherte Einstellungen bleiben unverändert. Die JSON-Datei enthält nur Heizungsdiagnose und wird lokal heruntergeladen."
+      "caption": "Aktualisiert Live-Werte, Archiv und automatischen Wochenplan-Entwurf. Dieser ist im Dashboard und als JSON im Objektbaum sichtbar. Originalwochenpläne und Schutzfunktionen bleiben unverändert."
     },
     {
       "type": "Button",

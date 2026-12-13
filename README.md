@@ -1,4 +1,4 @@
-# IPSAdaptiveHeating 0.14
+# IPSAdaptiveHeating 0.15
 
 Lokale Heizungsanalyse für IP-Symcon ab 8.1. Die KNX-Grundregelung bleibt unverändert. Dieses Projekt liest Werte, erstellt Wochenplanentwürfe und diagnostische Empfehlungen, steuert aber keine Heizungsaktoren, Pumpen, Mischer oder Wärmeerzeuger an.
 
@@ -55,3 +55,7 @@ Der Archiv-Assistent listet fehlende oder nicht bestätigte Logging-Zuordnungen 
 ## Diagnose v0.14
 
 Mehrhorizont-Tests 1/2/4/6 h: chronologische 60/20/20-Zeitabschnitte für Training, Modellauswahl und unabhängigen Abschlusstest, mit Ausschluss grenzüberschreitender Zielwerte. Auswahl zwischen Konstanz, Trend und Ridge ausschließlich anhand des Auswahlabschnitts, nicht des Abschlusstests. Historische Tests mit bekannten Eingängen, keine Freigabe zur Steuerung. Mindeststichproben 36/12/12; fehlende Daten bleiben fehlend. Die bisherigen Ein-Stunden-Statistiken bleiben zum Vergleich erhalten. Tages-/Nachtmittel und beobachtete Erwärmungen ohne Heizanforderung, Pausensegmente (an Fensterrändern ggf. abgeschnitten), keine gemessene Bodentemperatur. Konstantwert-Hinweis ab 24 belegten Stunden ist kein Fehlernachweis. Pumpenlaufzeit und Anforderung nur aus vorhandenen booleschen/0–1-Archivwerten; unbekannte Zeiten bleiben unbekannt. Wochenplanprüfung zeigt Alter und ID des Statuswerts sowie weitere Moduskandidaten, ohne die Ursache zu behaupten. Dashboard zeigt Archivcheckliste, zentrale Auffälligkeiten und Auswahl-/Testresultate. Keine Fremdvariablen oder Archiveinstellungen werden geschrieben. Tests: php tests/multi_horizon.php.
+
+## Automatischer Wochenplan-Entwurf v0.15
+
+Bei ApplyChanges, jedem Scan und jeder Archivanalyse wird der Plan aus den gespeicherten Raumprofilen neu erzeugt. Keller ohne Sauna: keine zusätzliche Komfortheizung vorgeschlagen (Target null, keine Abschaltung und keine Veränderung des Schutzbetriebs). Keller Sauna: ganztägiges Mindestziel 22 °C bzw. höheres vorhandenes Minimum. Übrige Fußbodenheizungsräume: vorhandener Komfortwert am Tag, 0,5 K weniger in der Nacht, vorhandene Mindestziele berücksichtigt. Tag-/Nachtzeiten aus Raumprofilen. Beobachtungsräume erhalten keine Schaltpunkte. Dies ist eine feste, nachvollziehbare Planungsheuristik, keine auf Stellgrößen optimierte Regelung. Automatischer Entwurf getrennt vom importierten Vergleichsplan, der für die Wochenplan-Diagnose unverändert erhalten bleibt. Keine Änderungen an KNX-Werten, Heizungsereignissen oder Schutzfunktionen. Der Entwurf enthält bewusst keine ausführbaren Befehle. Anzeige im Dashboard, Variable WeeklyRecommendation und Gesamtanalyse. Test: php tests/weekly_draft.php.
