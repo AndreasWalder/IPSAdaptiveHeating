@@ -7,6 +7,7 @@ require_once __DIR__.'/../libs/DiagnosticReport.php';
 require_once __DIR__.'/../libs/ThermalModel.php';
 require_once __DIR__.'/../libs/AdvancedAnalysis.php';
 require_once __DIR__.'/../libs/WeeklyDraft.php';
+require_once __DIR__.'/../libs/Progress.php';
 
 class IPSAdaptiveHeating extends IPSModuleStrict
 {
@@ -18,6 +19,8 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         $this->RegisterPropertyBoolean('AutoAnalysis',false);
         $this->RegisterPropertyString('RoomProfiles','[]');
         $this->RegisterPropertyString('SchedulePoints','[]');
+        $this->RegisterAttributeString('LearningSnapshots','{}');
+        $this->RegisterAttributeString('BasementArchiveCache','{}');
         $this->RegisterVariableString('Status','Status',[],10);
         $this->RegisterVariableString('Dashboard','Heizungsübersicht',['PRESENTATION'=>VARIABLE_PRESENTATION_WEB_CONTENT,'HTML_TYPE'=>0,'PADDING'=>false],15);
         $this->RegisterVariableString('Rooms','Raumzuordnung (JSON)',[],20);
@@ -28,6 +31,25 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         $this->RegisterTimer('MonitorTimer',0,'IPSAH_Scan($_IPS["TARGET"]);');
         $this->RegisterTimer('AnalysisTimer',0,'IPSAH_Analyze($_IPS["TARGET"]);');
     }
+    public function GetConfigurationForm(): string
+    {
+        $form=json_decode(file_get_contents(__DIR__.'/form.json'),true,512,JSON_THROW_ON_ERROR);
+        try {
+            [$profiles,$points]=$this->config();
+            $weekly=IPSAHWeeklyDraft::build($profiles,$this->now());
+            $analysis=json_decode($this->GetValue('Analysis'),true)?:[];
+            $values=IPSAHProgress::formRows($weekly,$analysis);
+            foreach ($form['actions'] as &$item) {
+                if (isset($values[$item['name']??''])) $item['values']=$values[$item['name']];
+                if (($item['name']??'')==='DiagnosticArchiveAt') $item['caption']='Archivstand der Tabellen: '.($analysis['At']??'Noch keine Analyse – Aktualisieren anklicken');
+            }
+            unset($item);
+        } catch(Throwable $e) {
+            $form['actions'][]=['type'=>'Label','caption'=>'Diagnosetabellen nicht verfügbar: '.$e->getMessage()];
+        }
+        return $this->json($form);
+    }
+
     public function ApplyChanges(): void
     {
         parent::ApplyChanges();
@@ -204,6 +226,12 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             return;
         }
         try {
+            // Update only the read-only tables, without reloading unsaved settings.
+            try {
+                $report=json_decode($json,true,512,JSON_THROW_ON_ERROR);
+                foreach (IPSAHProgress::formRows($report['Analysis']['AutomaticWeeklyDraft'],$report['Analysis']) as $field=>$values) $this->UpdateFormField($field,'values',$this->json($values));
+                $this->UpdateFormField('DiagnosticArchiveAt','caption','Archivstand der Tabellen: '.$report['GeneratedAt']);
+            } catch(Throwable $e) { /* Download remains available even if the form has closed. */ }
             echo IPSAHDiagnosticReport::dataUrl($json);
         } catch (LengthException $e) {
             // The complete fresh report has already been saved by run().
@@ -368,7 +396,50 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 }
                 unset($value);
             }
+            foreach ($rows as &$row) {
+                $row['TargetComparison']=IPSAHProgress::comparison($row);
+                $day=$row['DayNightAnalysis']['Periods']['Day']??[];$night=$row['DayNightAnalysis']['Periods']['Night']??[];
+                $row['OtherHeatObservation']=['DayHours'=>$day['WarmingWithoutDemandHours']??null,'NightHours'=>$night['WarmingWithoutDemandHours']??null,
+                    'DayComparableHours'=>$day['ComparablePauseHours']??null,'NightComparableHours'=>$night['ComparablePauseHours']??null,
+                    'SolarAttributionConfirmed'=>false];
+            }
+            unset($row);
             $report=['At'=>$now->format(DATE_ATOM),'ArchiveAt'=>$archiveAt,'Start'=>$start,'End'=>$end,'Central'=>$central,'Rooms'=>$rows,'LiveScheduleAudit'=>$liveSchedules['Audit'],'LiveScheduleWarnings'=>$liveSchedules['Warnings'],'AutomaticWeeklyDraft'=>$weekly,'ArchiveChecklist'=>IPSAHAdvancedAnalysis::archiveChecklist($rows,$central),'WriteEnabled'=>false];
+            if ($history) {
+                $signature=hash('sha256',$this->json(['Root'=>$this->ReadPropertyInteger('RootID'),'LearningStart'=>$learningStart,
+                    'RoomIDs'=>array_map(static fn($v)=>array_intersect_key($v,array_fill_keys(['Room','SensorID','DemandID','TargetID'],true)),$rows),
+                    'CentralIDs'=>array_column($central,'ID'),'Method'=>'MultiHorizonV14']));
+                $snapshot=IPSAHProgress::snapshot($report,$signature);
+                $stored=json_decode($this->ReadAttributeString('LearningSnapshots'),true)?:[];
+                $stored=IPSAHProgress::retain($stored,$snapshot,$now->getTimezone());
+                $report['LearningProgress']=IPSAHProgress::summarize($stored,$snapshot);
+                $long=json_decode($this->ReadAttributeString('BasementArchiveCache'),true)?:[];
+                $dayKey=$now->format('Y-m-d').'|'.$signature;
+                if (($long['Key']??null)!==$dayKey) {
+                    $readLong=static function(int $id,int $a,int $b) use ($checkLogging,$learningStart): array {
+                        $state=$checkLogging($id);
+                        if ($state['State']==='Enabled') {
+                            try { return IPSAdaptiveHeatingData::history($state['ArchiveID'],$id,$a,$b,$learningStart); }
+                            catch(Throwable $e) {}
+                        }
+                        return ['Rows'=>[],'QueryComplete'=>false];
+                    };
+                    $long=['Key'=>$dayKey,'Data'=>IPSAHProgress::basement($rows,$end,$learningStart,$readLong)];
+                }
+                $report['BasementHistory']=$long['Data'];
+                $pumpBins=[]; $requestBins=[]; $returnBins=[];
+                foreach (['PumpID','PumpRequestID','ReturnID'] as $key) {
+                    $h=$get((int)$central[$key]['ID']);
+                    if (!$h['QueryComplete']) continue;
+                    if ($key==='PumpID') $pumpBins=IPSAHThermalModel::bins(IPSAHProgress::booleanRows($h['Rows']),$start,$end,0,1);
+                    elseif ($key==='PumpRequestID') $requestBins=IPSAHThermalModel::bins(IPSAHProgress::booleanRows($h['Rows']),$start,$end,0,1);
+                    else $returnBins=IPSAHThermalModel::bins($h['Rows'],$start,$end,0,100);
+                }
+                $report['CentralDiagnostics']=IPSAHProgress::central($central,$pumpBins,$requestBins,$flowBins,$returnBins);
+            } else {
+                foreach (['LearningProgress','BasementHistory','CentralDiagnostics'] as $key) $report[$key]=$previous[$key]??[];
+            }
+            $report['PrioritizedIssues']=IPSAHProgress::issues($report);
             $previewRows=[];
             foreach ($profiles as $p) $previewRows[]=IPSAHRoomProfiles::preview($p,$points,$now);
             $preview=['At'=>$report['At'],'Rooms'=>$previewRows,'AutomaticWeeklyDraft'=>$weekly,'WriteEnabled'=>false];
@@ -386,7 +457,13 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             $this->SetValue('WeeklyRecommendation',$this->json($weekly));
             if ($history) $this->SetValue('Analysis',$this->json($report));
             $this->SetValue('Dashboard',$this->dashboard($report,$history));
-            if ($export!==null) $this->SetValue('DiagnosticReport',$export);
+            if ($export!==null) {
+                $this->SetValue('DiagnosticReport',$export);
+                $encodedStored=IPSAHDiagnosticReport::encode($stored);
+                if ($encodedStored!==$this->ReadAttributeString('LearningSnapshots')) $this->WriteAttributeString('LearningSnapshots',$encodedStored);
+                $encodedLong=IPSAHDiagnosticReport::encode($long);
+                if ($encodedLong!==$this->ReadAttributeString('BasementArchiveCache')) $this->WriteAttributeString('BasementArchiveCache',$encodedLong);
+            }
             $this->SetValue('Status',$status);
             return $export;
         } catch(Throwable $e) {
@@ -412,6 +489,10 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         $html.='<details><summary>Archivierungs-Checkliste</summary>';
         foreach ($r['ArchiveChecklist'] as $entry) $html.='<div>'.$esc($entry['Room'].' · '.$entry['Role'].' · ID '.$entry['VariableID'].' · '.$entry['State']).'</div>';
         $html.='</details></div>';
+        $html.='<p><b>Lernhistorie:</b> '.$esc($r['LearningProgress']['StoredDays']??0).' gespeicherte Tage · '.$esc($r['LearningProgress']['ComparableWindows']??0).' getrennte Archivfenster</p>';
+        $html.='<details><summary>Priorisierte Hinweise ('.count($r['PrioritizedIssues']??[]).')</summary>';
+        foreach ($r['PrioritizedIssues']??[] as $issue) $html.='<div>'.$esc(($issue['Priority']==='High'?'Hoch':'Mittel').' · '.$issue['Scope'].' · '.$issue['Detail']).'</div>';
+        $html.='</details>';
         $groups=[]; foreach ($r['Rooms'] as $row) {
             $prefix=explode(' ',$row['Room'],2)[0]; $group=in_array($prefix,['Keller','EG','OG'],true)?$prefix:'Weitere';
             $groups[$group][]=$row;
@@ -430,6 +511,9 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 if ($weekly['DayTarget']!==null) $html.='<br>Tag '.$n($weekly['DayTarget'],'°C').' · Nacht '.$n($weekly['NightTarget'],'°C').' · jetzt '.$n($weekly['CurrentTarget'],'°C');
                 $html.='</div>';
             }
+            $cmp=$row['TargetComparison']??[];
+            if (($cmp['RegulatorMinusPlan']??null)!==null) $html.='<div>Regler minus Plan: '.$n($cmp['RegulatorMinusPlan'],'K').'</div>';
+            if (!empty($cmp['TemperatureBelowMinimum'])||!empty($cmp['RegulatorBelowMinimum'])) $html.='<div style="font-weight:bold;color:#c06a30">Mindestziel '.$n($cmp['MinimumTarget'],'°C').' nicht erreicht oder Regler-Soll zu niedrig</div>';
             $html.='<div>Importierter Vergleichsplan: '.$n($row['Plan']['ScheduleTarget'],'°C').' · '.($row['Plan']['DayMode']?'Tag':'Nacht').'</div>';
             $html.='<div>Boden: '.$esc($row['Floor']).' · Bodenkomfort: '.(($weekly['WarmFloorRequested']??$row['Plan']['WarmFloorRequested'])?'gewünscht':'aus').'</div>';
             if ($row['ActualScheduleMode']!==null) $html.='<div>Betriebsstatus: '.$esc($row['ActualScheduleMode']).($row['ScheduleModeConflict']?' · Abweichung vom Entwurf':'').'</div>';

@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.16 · Automatischer Wochenplan-Entwurf und Heizungsanalyse. Keine KNX-Ansteuerung."
+      "caption": "V0.17 · Automatischer Wochenplan, Archiv-Assistent und Langzeitanalyse. Keine KNX-Ansteuerung."
     },
     {
       "type": "SelectObject",
@@ -411,6 +411,113 @@
     {
       "type": "Label",
       "caption": "Aktualisiert Live-Werte, Archiv und automatischen Wochenplan-Entwurf. Dieser ist im Dashboard und als JSON im Objektbaum sichtbar. Originalwochenpläne und Schutzfunktionen bleiben unverändert."
+    },
+    {
+      "type": "Label",
+      "name": "DiagnosticArchiveAt",
+      "caption": "Archivstand: noch keine Analyse"
+    },
+    {
+      "type": "List",
+      "name": "AutomaticPlanTable",
+      "caption": "Automatischer Wochenplan Mo–So (nur Vorschau; gespeicherte Einstellungen)",
+      "rowCount": 19,
+      "add": false,
+      "delete": false,
+      "loadValuesFromConfiguration": false,
+      "columns": [
+        {
+          "name": "Room",
+          "caption": "Raum",
+          "width": "185px",
+          "save": false
+        },
+        {
+          "name": "Policy",
+          "caption": "Strategie",
+          "width": "300px",
+          "save": false
+        },
+        {
+          "name": "Day",
+          "caption": "Tagzeit",
+          "width": "110px",
+          "save": false
+        },
+        {
+          "name": "DayTarget",
+          "caption": "Tag",
+          "width": "85px",
+          "save": false
+        },
+        {
+          "name": "NightTarget",
+          "caption": "Nacht",
+          "width": "85px",
+          "save": false
+        },
+        {
+          "name": "Actual",
+          "caption": "Regler-Soll",
+          "width": "95px",
+          "save": false
+        },
+        {
+          "name": "Planned",
+          "caption": "Plan jetzt",
+          "width": "95px",
+          "save": false
+        },
+        {
+          "name": "Delta",
+          "caption": "Differenz",
+          "width": "95px",
+          "save": false
+        },
+        {
+          "name": "Minimum",
+          "caption": "Minimum",
+          "width": "85px",
+          "save": false
+        }
+      ],
+      "values": []
+    },
+    {
+      "type": "List",
+      "name": "ArchiveReviewTable",
+      "caption": "Archiv-Assistent – fehlende bzw. nicht bestätigte Archivierung (nur lesend)",
+      "rowCount": 16,
+      "add": false,
+      "delete": false,
+      "loadValuesFromConfiguration": false,
+      "columns": [
+        {
+          "name": "Room",
+          "caption": "Raum",
+          "width": "190px",
+          "save": false
+        },
+        {
+          "name": "Role",
+          "caption": "Messgröße",
+          "width": "160px",
+          "save": false
+        },
+        {
+          "name": "VariableID",
+          "caption": "Variablen-ID",
+          "width": "110px",
+          "save": false
+        },
+        {
+          "name": "State",
+          "caption": "Status",
+          "width": "120px",
+          "save": false
+        }
+      ],
+      "values": []
     },
     {
       "type": "Button",
