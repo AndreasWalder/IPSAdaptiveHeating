@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.15 · Automatischer Wochenplan-Entwurf und Heizungsanalyse. Keine KNX-Ansteuerung."
+      "caption": "V0.16 · Automatischer Wochenplan-Entwurf und Heizungsanalyse. Keine KNX-Ansteuerung."
     },
     {
       "type": "SelectObject",

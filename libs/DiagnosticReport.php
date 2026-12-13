@@ -60,7 +60,7 @@ final class IPSAHDiagnosticReport
                 $warnings[]=['Room'=>$room['Room'],'Code'=>'MAPPING_REVIEW','Detail'=>$issue];
             }
         }
-        return ['SchemaVersion'=>1,'Module'=>'IPSAdaptiveHeating','ModuleVersion'=>'0.15','GeneratedAt'=>$analysis['At'],
+        return ['SchemaVersion'=>1,'Module'=>'IPSAdaptiveHeating','ModuleVersion'=>'0.16','GeneratedAt'=>$analysis['At'],
             'Status'=>$status,'WriteEnabled'=>false,
             'Summary'=>['AnalyzedRooms'=>count($analysis['Rooms']),'HeatedRooms'=>$heated,'MonitoredRooms'=>$monitored,
                 'ConfiguredRooms'=>count($profiles),'SchedulePoints'=>count($points),'ScheduleConflicts'=>$conflicts,'Warnings'=>count($warnings),'ThermalModelQuality'=>$quality,'RoomVariablesLoggingNotEnabled'=>count($disabled),'ForecastValidationStates'=>$forecastStates,'LiveScheduleStates'=>$scheduleStates,'SelectedModelsByHorizon'=>$selectedModels,'ArchiveChecklistCount'=>count($analysis['ArchiveChecklist']??[]),'AutomaticWeeklyDraftPoints'=>count($analysis['AutomaticWeeklyDraft']['Points']??[])],
@@ -68,8 +68,19 @@ final class IPSAHDiagnosticReport
             'Mapping'=>$mapping,'SchedulePreview'=>$preview,'Analysis'=>$analysis,'Warnings'=>$warnings];
     }
 
+    public static function encode(array $report): string
+    {
+        // Preserve every field; avoid indentation and escaped slash overhead.
+        return json_encode($report,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_INVALID_UTF8_SUBSTITUTE|JSON_PRESERVE_ZERO_FRACTION|JSON_THROW_ON_ERROR);
+    }
+
     public static function dataUrl(string $json): string
     {
-        return 'data:application/json;base64,'.base64_encode($json);
+        // Leave headroom below the console's 1 MiB output buffer.
+        $prefix='data:application/json;base64,';
+        if (strlen($prefix)+4*(int)ceil(strlen($json)/3)>1000000) {
+            throw new LengthException('Gesamtanalyse zu groß für den Konsolendownload. Der vollständige JSON-Bericht steht in der Variable „Gesamtanalyse für ChatGPT (JSON)“.');
+        }
+        return $prefix.base64_encode($json);
     }
 }

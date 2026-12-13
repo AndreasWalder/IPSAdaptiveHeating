@@ -203,7 +203,12 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             echo 'Keine neue Gesamtanalyse erstellt. Analyse läuft bereits oder ist fehlgeschlagen. Status prüfen und erneut versuchen.';
             return;
         }
-        echo IPSAHDiagnosticReport::dataUrl($json);
+        try {
+            echo IPSAHDiagnosticReport::dataUrl($json);
+        } catch (LengthException $e) {
+            // The complete fresh report has already been saved by run().
+            echo $e->getMessage();
+        }
     }
 
     private function run(bool $history): ?string
@@ -373,7 +378,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 $settings=[];
                 foreach (['RootID','OutdoorID','FlowID','ReturnID','FlowTargetID','PumpID','PumpRequestID','LearningStart'] as $key) $settings[$key]=$this->ReadPropertyInteger($key);
                 foreach (['Monitor','AutoAnalysis'] as $key) $settings[$key]=$this->ReadPropertyBoolean($key);
-                $export=$this->json(IPSAHDiagnosticReport::build($report,$mapping,$profiles,$points,$preview,$settings,$status));
+                $export=IPSAHDiagnosticReport::encode(IPSAHDiagnosticReport::build($report,$mapping,$profiles,$points,$preview,$settings,$status));
             }
             // All outputs originate from one scan and one configuration snapshot.
             $this->SetValue('Rooms',$this->json($mapping));
