@@ -1,3 +1,27 @@
-# IPSAdaptiveHeating
+# IPSAdaptiveHeating 0.5
 
-Lokale, raumbezogene Heizungsanalyse für IP-Symcon. Keine externe Heizungsansteuerung; keine privaten Konfigurationsdaten im Repository.
+Lokale Heizungsanalyse für IP-Symcon ab 8.1. Die KNX-Grundregelung bleibt unverändert. Dieses Projekt liest Werte, erstellt Wochenplanentwürfe und diagnostische Empfehlungen, steuert aber keine Heizungsaktoren, Pumpen, Mischer oder Wärmeerzeuger an.
+
+## Installation
+
+In Symcon unter Kerninstanzen → Modules die Git-Bibliothek dieses Repositorys auf dem Branch main hinzufügen. Instanz IPSAdaptiveHeating außerhalb des Heizungszweigs anlegen. Heizungs-Elternobjekt auswählen, Änderungen übernehmen, dann Räume automatisch ergänzen und die Konfiguration neu öffnen. Alternativ eine lokale JSON-Profil-Datei über die Import-Aktion auswählen. Die Datei enthält RoomProfiles, SchedulePoints und optional RootID, OutdoorID, FlowID, ReturnID, FlowTargetID, PumpID, PumpRequestID sowie LearningStart. Sie wird nicht an GitHub gesendet.
+
+Die Erkennung unterstützt die Zweige Ist, Soll, Basissollwert, SollwertTaster, Stellgröße, Zentral und Status. Links werden auf die Zielvariablen aufgelöst. Nicht eindeutige Zuordnungen bleiben sichtbar. Die Profilfelder erlauben individuelle Sensor- und Stellgrößen-Auswahl, Heizungsart, Reglerprofil (ABB extern, MDT .02, MDT .03), Bodenbelag, Komfortwunsch, Tagzeiten und Mindest-Sollwert. Die Reglerprofile kennzeichnen die Topologie; es gibt keine aktorspezifischen Schreibbefehle.
+
+## Wochenpläne
+
+Die Liste der Sollwertwechsel gilt als Entwurf. Wochentage 1–7; Uhrzeit HH:MM; Modus Comfort, Eco, Standby oder Fixed. Die Modi verwenden die Werte des jeweiligen Raumprofils, Fixed den expliziten Target-Wert. Ein aktivierter Mindest-Sollwert begrenzt den Vorschauwert auch nachts. Ohne Planpunkt gibt es keinen neuen Sollwert. Die bestehende Zeitsteuerung bleibt unverändert.
+
+## Analyse
+
+- Optionaler Live-Scan alle fünf Minuten, Archiv-Analyse alle 30 Minuten oder manuell.
+- Rollierend maximal sieben Tage; optional späterer Lernbeginn. Keine Daten vor dem ersten belegten Archivintervall.
+- Zeitgewichtete Archivwerte, Datenabdeckung, Heizpausen, Temperaturtrend und zentrale Vorlauf-/Rücklaufwerte. Unplausible Werte werden verworfen. Ein Sollwert- oder Stellgrößenkandidat ist keine bestätigte Stellwertvorgabe.
+- HTML-Raumübersicht, JSON-Diagnose und Planvorschau. Empfehlungen sind heuristisch, nicht selbstlernende automatische Ansteuerung. Ohne Bodenfühler ist keine tatsächliche Bodenoberflächentemperatur bekannt.
+- Keine API-Aufrufe, keine KI-Kosten. Keine Änderungen an vorhandenen Wochenplänen oder Fremdvariablen.
+
+## Tests und Grenzen
+
+`php tests/test.php` prüft die isolierten Berechnungen. Integration mit einer realen Symcon-Instanz ist separat zu verifizieren. Vor einer späteren aktiven Regelung sind Reglerquellen, vorhandene Wochenpläne, Sensoraktualität, Schutzfunktionen und zulässige Bodenoberflächentemperaturen fachlich zu prüfen. Der technische Temperaturbegrenzer wird nicht verändert oder durch Software ersetzt.
+
+Persönliche Anlagenkonfigurationen, Skript-Backups, ETS-Berichte, IDs und Zugangsdaten gehören nicht in dieses öffentliche Repository.

@@ -1,0 +1,14 @@
+{
+  "id": "{D3C9DDB1-3DC9-4517-A478-1049E405B4BB}",
+  "name": "IPSAdaptiveHeating",
+  "type": 3,
+  "vendor": "",
+  "aliases": [
+    "Adaptive Heizungsanalyse"
+  ],
+  "url": "https://github.com/AndreasWalder/IPSAdaptiveHeating",
+  "parentRequirements": [],
+  "childRequirements": [],
+  "implemented": [],
+  "prefix": "IPSAH"
+}

@@ -1,0 +1,441 @@
+{
+  "elements": [
+    {
+      "type": "Label",
+      "caption": "V0.5 · Heizungsanalyse, Raumprofile und Wochenplanentwürfe. Keine Steuerung von KNX, Pumpe oder Fernwärme."
+    },
+    {
+      "type": "SelectObject",
+      "name": "RootID",
+      "caption": "Elternobjekt Heizung"
+    },
+    {
+      "type": "CheckBox",
+      "name": "Monitor",
+      "caption": "Live-Scan alle 5 Minuten"
+    },
+    {
+      "type": "CheckBox",
+      "name": "AutoAnalysis",
+      "caption": "Archiv-Analyse alle 30 Minuten"
+    },
+    {
+      "type": "SelectVariable",
+      "name": "OutdoorID",
+      "caption": "Außentemperatur"
+    },
+    {
+      "type": "SelectVariable",
+      "name": "FlowID",
+      "caption": "Vorlauf Ist"
+    },
+    {
+      "type": "SelectVariable",
+      "name": "ReturnID",
+      "caption": "Rücklauf Ist"
+    },
+    {
+      "type": "SelectVariable",
+      "name": "FlowTargetID",
+      "caption": "Vorlauf Soll"
+    },
+    {
+      "type": "SelectVariable",
+      "name": "PumpID",
+      "caption": "Pumpenstatus"
+    },
+    {
+      "type": "SelectVariable",
+      "name": "PumpRequestID",
+      "caption": "Pumpenanforderung"
+    },
+    {
+      "type": "Label",
+      "caption": "Lernbeginn optional: Unix-Zeitstempel. 0 = rollierende 7 Tage."
+    },
+    {
+      "type": "NumberSpinner",
+      "name": "LearningStart",
+      "caption": "Lernbeginn (Timestamp)",
+      "minimum": 0,
+      "digits": 0
+    },
+    {
+      "type": "List",
+      "name": "RoomProfiles",
+      "caption": "Raumeinstellungen (Doppelklick)",
+      "rowCount": 15,
+      "add": true,
+      "delete": true,
+      "columns": [
+        {
+          "name": "Room",
+          "caption": "Raum",
+          "width": "auto",
+          "save": true,
+          "edit": {
+            "type": "ValidationTextBox"
+          },
+          "add": ""
+        },
+        {
+          "name": "Heating",
+          "caption": "Heizung",
+          "width": "110px",
+          "save": true,
+          "edit": {
+            "type": "Select",
+            "options": [
+              {
+                "caption": "Fussboden",
+                "value": "Fussboden"
+              },
+              {
+                "caption": "Radiator",
+                "value": "Radiator"
+              },
+              {
+                "caption": "Beobachtung",
+                "value": "Beobachtung"
+              },
+              {
+                "caption": "Unbekannt",
+                "value": "Unbekannt"
+              }
+            ]
+          },
+          "add": "Unbekannt"
+        },
+        {
+          "name": "Regulator",
+          "caption": "Regler",
+          "width": "110px",
+          "save": true,
+          "edit": {
+            "type": "Select",
+            "options": [
+              {
+                "caption": "ABB extern",
+                "value": "ABB extern"
+              },
+              {
+                "caption": "MDT .02",
+                "value": "MDT .02"
+              },
+              {
+                "caption": "MDT .03",
+                "value": "MDT .03"
+              },
+              {
+                "caption": "Andere",
+                "value": "Andere"
+              },
+              {
+                "caption": "Unbekannt",
+                "value": "Unbekannt"
+              }
+            ]
+          },
+          "add": "Unbekannt"
+        },
+        {
+          "name": "Floor",
+          "caption": "Boden",
+          "width": "100px",
+          "save": true,
+          "edit": {
+            "type": "Select",
+            "options": [
+              {
+                "caption": "Fliesen",
+                "value": "Fliesen"
+              },
+              {
+                "caption": "Laminat",
+                "value": "Laminat"
+              },
+              {
+                "caption": "Andere",
+                "value": "Andere"
+              },
+              {
+                "caption": "Unbekannt",
+                "value": "Unbekannt"
+              }
+            ]
+          },
+          "add": "Unbekannt"
+        },
+        {
+          "name": "WarmDay",
+          "caption": "Bodenkomfort Tag",
+          "width": "120px",
+          "save": true,
+          "edit": {
+            "type": "CheckBox"
+          },
+          "add": false
+        },
+        {
+          "name": "DayStart",
+          "caption": "Tagbeginn",
+          "width": "85px",
+          "save": true,
+          "edit": {
+            "type": "ValidationTextBox",
+            "validate": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$"
+          },
+          "add": "05:00"
+        },
+        {
+          "name": "DayEnd",
+          "caption": "Tagende",
+          "width": "85px",
+          "save": true,
+          "edit": {
+            "type": "ValidationTextBox",
+            "validate": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$"
+          },
+          "add": "22:00"
+        },
+        {
+          "name": "MinimumEnabled",
+          "caption": "Minimum aktiv",
+          "width": "105px",
+          "save": true,
+          "edit": {
+            "type": "CheckBox"
+          },
+          "add": false
+        },
+        {
+          "name": "Minimum",
+          "caption": "Min. °C",
+          "width": "85px",
+          "save": true,
+          "edit": {
+            "type": "NumberSpinner",
+            "minimum": 0,
+            "maximum": 28,
+            "digits": 1
+          },
+          "add": 0
+        },
+        {
+          "name": "Comfort",
+          "caption": "Komfort °C",
+          "width": "90px",
+          "save": true,
+          "edit": {
+            "type": "NumberSpinner",
+            "minimum": 7,
+            "maximum": 28,
+            "digits": 1
+          },
+          "add": 22
+        },
+        {
+          "name": "Eco",
+          "caption": "Eco °C",
+          "width": "80px",
+          "save": true,
+          "edit": {
+            "type": "NumberSpinner",
+            "minimum": 7,
+            "maximum": 28,
+            "digits": 1
+          },
+          "add": 15
+        },
+        {
+          "name": "Standby",
+          "caption": "Standby °C",
+          "width": "95px",
+          "save": true,
+          "edit": {
+            "type": "NumberSpinner",
+            "minimum": 7,
+            "maximum": 28,
+            "digits": 1
+          },
+          "add": 7
+        },
+        {
+          "name": "SensorID",
+          "caption": "Raumfühler-ID (0 = Auto)",
+          "width": "140px",
+          "save": true,
+          "edit": {
+            "type": "NumberSpinner",
+            "minimum": 0,
+            "maximum": 999999,
+            "digits": 0
+          },
+          "add": 0
+        },
+        {
+          "name": "DemandID",
+          "caption": "Stellgrößen-ID (0 = Auto)",
+          "width": "140px",
+          "save": true,
+          "edit": {
+            "type": "NumberSpinner",
+            "minimum": 0,
+            "maximum": 999999,
+            "digits": 0
+          },
+          "add": 0
+        }
+      ]
+    },
+    {
+      "type": "List",
+      "name": "SchedulePoints",
+      "caption": "Wochenplan-Entwurf: Sollwertwechsel (keine Ausführung)",
+      "rowCount": 10,
+      "add": true,
+      "delete": true,
+      "columns": [
+        {
+          "name": "Room",
+          "caption": "Raum",
+          "width": "auto",
+          "save": true,
+          "edit": {
+            "type": "ValidationTextBox"
+          },
+          "add": ""
+        },
+        {
+          "name": "Day",
+          "caption": "Wochentag",
+          "width": "115px",
+          "save": true,
+          "edit": {
+            "type": "Select",
+            "options": [
+              {
+                "caption": "Mo",
+                "value": 1
+              },
+              {
+                "caption": "Di",
+                "value": 2
+              },
+              {
+                "caption": "Mi",
+                "value": 3
+              },
+              {
+                "caption": "Do",
+                "value": 4
+              },
+              {
+                "caption": "Fr",
+                "value": 5
+              },
+              {
+                "caption": "Sa",
+                "value": 6
+              },
+              {
+                "caption": "So",
+                "value": 7
+              }
+            ]
+          },
+          "add": 1
+        },
+        {
+          "name": "Time",
+          "caption": "Ab",
+          "width": "100px",
+          "save": true,
+          "edit": {
+            "type": "ValidationTextBox",
+            "validate": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$"
+          },
+          "add": "05:00"
+        },
+        {
+          "name": "Mode",
+          "caption": "Modus",
+          "width": "120px",
+          "save": true,
+          "edit": {
+            "type": "Select",
+            "options": [
+              {
+                "caption": "Comfort",
+                "value": "Comfort"
+              },
+              {
+                "caption": "Eco",
+                "value": "Eco"
+              },
+              {
+                "caption": "Standby",
+                "value": "Standby"
+              },
+              {
+                "caption": "Fixed",
+                "value": "Fixed"
+              }
+            ]
+          },
+          "add": "Comfort"
+        },
+        {
+          "name": "Target",
+          "caption": "Fest °C",
+          "width": "100px",
+          "save": true,
+          "edit": {
+            "type": "NumberSpinner",
+            "minimum": 7,
+            "maximum": 28,
+            "digits": 1
+          },
+          "add": 22
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "type": "Button",
+      "caption": "Räume automatisch ergänzen (gespeicherte Konfiguration)",
+      "onClick": "IPSAH_Discover($id);"
+    },
+    {
+      "type": "Button",
+      "caption": "Objektbaum scannen",
+      "onClick": "IPSAH_Scan($id);"
+    },
+    {
+      "type": "Button",
+      "caption": "7 Tage analysieren",
+      "onClick": "IPSAH_Analyze($id);"
+    },
+    {
+      "type": "Button",
+      "caption": "Wochenplanvorschau aktualisieren",
+      "onClick": "IPSAH_Preview($id);"
+    },
+    {
+      "type": "Label",
+      "caption": "Optional: lokale JSON-Konfiguration importieren (ersetzt nur die Einstellungen dieser Instanz)."
+    },
+    {
+      "type": "SelectFile",
+      "name": "ImportFile",
+      "caption": "Lokale Profil-Datei",
+      "extensions": ".json"
+    },
+    {
+      "type": "Button",
+      "caption": "Profile und Wochenplanentwürfe importieren",
+      "onClick": "IPSAH_ImportConfiguration($id, $ImportFile);"
+    }
+  ]
+}

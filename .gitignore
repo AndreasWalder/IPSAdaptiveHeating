@@ -1,0 +1,10 @@
+settings.json
+scripts.zip
+*.pdf
+*.knxproj
+*.knxkeys
+*.zip
+*private*.json
+*lokal*.json
+*Export*.json
+.env
