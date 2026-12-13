@@ -17,6 +17,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         parent::Create();
         foreach (['RootID','OutdoorID','FlowID','ReturnID','FlowTargetID','PumpID','PumpRequestID','LearningStart'] as $key) $this->RegisterPropertyInteger($key,0);
         $this->RegisterPropertyInteger('HumidityRootID',0);
+        $this->RegisterPropertyBoolean('PumpContinuousExpected',true);
         $this->RegisterPropertyBoolean('Monitor',false);
         $this->RegisterPropertyBoolean('AutoAnalysis',false);
         $this->RegisterPropertyString('RoomProfiles','[]');
@@ -459,6 +460,8 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             } else {
                 foreach (['LearningProgress','BasementHistory','CentralDiagnostics'] as $key) $report[$key]=$previous[$key]??[];
             }
+            // The configured expectation changes diagnostics only, never pump operation.
+            $report['CentralDiagnostics']=IPSAHProgress::pumpExpectation($report['CentralDiagnostics'],$central,$this->ReadPropertyBoolean('PumpContinuousExpected'));
             $report['HumidityDiscovery']=['Scope'=>$humidityScope,'UnassignedCount'=>$humidity['UnassignedCount'],'Error'=>$humidityError,
                 'RoomsWithHumidity'=>count(array_filter($rows,static fn($r)=>$r['Humidity']['State']==='HumidityAvailable'))];
             $report['StableModelPreference']=$history?IPSAHEnvironment::stableModels($report['LearningProgress'],$report):($previous['StableModelPreference']??[]);
@@ -475,7 +478,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             if ($history) {
                 $settings=[];
                 foreach (['RootID','OutdoorID','FlowID','ReturnID','FlowTargetID','PumpID','PumpRequestID','LearningStart','HumidityRootID'] as $key) $settings[$key]=$this->ReadPropertyInteger($key);
-                foreach (['Monitor','AutoAnalysis'] as $key) $settings[$key]=$this->ReadPropertyBoolean($key);
+                foreach (['Monitor','AutoAnalysis','PumpContinuousExpected'] as $key) $settings[$key]=$this->ReadPropertyBoolean($key);
                 $export=IPSAHDiagnosticReport::encode(IPSAHDiagnosticReport::build($report,$mapping,$profiles,$points,$preview,$settings,$status));
             }
             // All outputs originate from one scan and one configuration snapshot.
@@ -513,6 +516,8 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         $html.='<div style="border:1px solid #8886;border-radius:12px;padding:12px"><b>Diagnoseübersicht</b>';
         foreach ($issues as $issue) $html.='<div>'.$esc($issue).'</div>';
         foreach (['PumpID'=>'Pumpe','PumpRequestID'=>'Pumpenanforderung'] as $key=>$label) $html.='<div>'.$esc($label).': '.$n($r['Central'][$key]['Stats']['OnHours']??null,'h').' aktiv im Archivzeitraum</div>';
+        $pumpExpected=$r['CentralDiagnostics']['PumpContinuousExpected']??false;
+        if ($pumpExpected) $html.='<div>Pumpe: Dauerbetrieb vorgesehen (Anlagenkonfiguration); keine Warnung allein wegen durchgehendem Betrieb.</div>';
         $html.='<details><summary>Archivierungs-Checkliste</summary>';
         foreach ($r['ArchiveChecklist'] as $entry) $html.='<div>'.$esc($entry['Room'].' · '.$entry['Role'].' · ID '.$entry['VariableID'].' · '.$entry['State']).'</div>';
         $html.='</details></div>';

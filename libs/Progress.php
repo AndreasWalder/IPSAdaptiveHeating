@@ -113,6 +113,17 @@ final class IPSAHProgress
             'FaultConfirmed'=>false,'Limitation'=>'Stündliche Mittelwerte, keine synchronen Momentanwerte; keine Aussage über Durchfluss oder Pumpendefekt.'];
     }
 
+    public static function pumpExpectation(array $diagnostics,array $central,bool $expected): array
+    {
+        $diagnostics['PumpContinuousExpected']=$expected;
+        $actual=$central['PumpID']['Value']??null;
+        $off=$actual===false||$actual===0||$actual===0.0;
+        $diagnostics['PumpLiveState']=$actual===null?'Unknown':($off?'Off':(($actual===true||$actual===1||$actual===1.0)?'On':'Unknown'));
+        $diagnostics['PumpObservationState']=!empty($diagnostics['PumpContinuouslyOnObserved'])?
+            ($expected?'ExpectedContinuousOperation':'ContinuousOperationReview'):'ContinuousOperationNotEstablished';
+        return $diagnostics;
+    }
+
     public static function booleanRows(array $rows): array
     {
         foreach ($rows as &$r) {
@@ -138,7 +149,8 @@ final class IPSAHProgress
         foreach ($report['ArchiveChecklist']??[] as $v) $add('Medium',$v['Room'],'ARCHIVE_REVIEW',$v['Role'].' ID '.$v['VariableID'].' – '.$v['State']);
         $c=$report['CentralDiagnostics']??[];
         if (!empty($c['ReturnConstantReview'])) $add('High','Zentral','RETURN_REVIEW','Rücklauf unverändert; Sensorzuordnung und Messwertaktualisierung fachlich prüfen.');
-        if (!empty($c['PumpContinuouslyOnObserved'])) $add('Medium','Zentral','PUMP_CONTINUOUS','Pumpe im belegten Zeitraum durchgehend als aktiv gemeldet; kein Fehlernachweis.');
+        if (!empty($c['PumpContinuouslyOnObserved'])&&empty($c['PumpContinuousExpected'])) $add('Medium','Zentral','PUMP_CONTINUOUS','Pumpe im belegten Zeitraum durchgehend als aktiv gemeldet; kein Fehlernachweis.');
+        if (!empty($c['PumpContinuousExpected'])&&($c['PumpLiveState']??'')==='Off') $add('Medium','Zentral','PUMP_EXPECTED_ON_REVIEW','Pumpe meldet aktuell Aus, obwohl Dauerbetrieb vorgesehen ist. Betriebszustand prüfen; kein Fehlernachweis.');
         $rank=['High'=>0,'Medium'=>1,'Info'=>2];usort($out,static fn($a,$b)=>$rank[$a['Priority']]<=>$rank[$b['Priority']]);
         return $out;
     }

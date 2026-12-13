@@ -8,7 +8,7 @@ final class IPSAHDiagnosticReport
         // Explicit configuration allowlist: no complete system/instance backups, credentials or scripts.
         $profileKeys=array_fill_keys(['Room','Floor','WarmDay','MinimumEnabled','Minimum','DayStart','DayEnd','Comfort','Eco','Standby','Regulator','Heating','SensorID','DemandID'],true);
         $pointKeys=array_fill_keys(['Room','Day','Time','Mode','Target'],true);
-        $settingKeys=array_fill_keys(['RootID','OutdoorID','FlowID','ReturnID','FlowTargetID','PumpID','PumpRequestID','LearningStart','HumidityRootID','Monitor','AutoAnalysis'],true);
+        $settingKeys=array_fill_keys(['RootID','OutdoorID','FlowID','ReturnID','FlowTargetID','PumpID','PumpRequestID','LearningStart','HumidityRootID','Monitor','AutoAnalysis','PumpContinuousExpected'],true);
         $profiles=array_map(static fn($p)=>array_intersect_key($p,$profileKeys),$profiles);
         $points=array_map(static fn($p)=>array_intersect_key($p,$pointKeys),$points);
         $warnings=[]; $heated=0; $monitored=0; $conflicts=0; $quality=[]; $disabled=[]; $forecastStates=[]; $scheduleStates=[]; $selectedModels=[];
