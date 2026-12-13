@@ -1,4 +1,4 @@
-# IPSAdaptiveHeating 0.5
+# IPSAdaptiveHeating 0.7
 
 Lokale Heizungsanalyse für IP-Symcon ab 8.1. Die KNX-Grundregelung bleibt unverändert. Dieses Projekt liest Werte, erstellt Wochenplanentwürfe und diagnostische Empfehlungen, steuert aber keine Heizungsaktoren, Pumpen, Mischer oder Wärmeerzeuger an.
 
@@ -25,3 +25,7 @@ Die Liste der Sollwertwechsel gilt als Entwurf. Wochentage 1–7; Uhrzeit HH:MM;
 `php tests/test.php` prüft die isolierten Berechnungen. Integration mit einer realen Symcon-Instanz ist separat zu verifizieren. Vor einer späteren aktiven Regelung sind Reglerquellen, vorhandene Wochenpläne, Sensoraktualität, Schutzfunktionen und zulässige Bodenoberflächentemperaturen fachlich zu prüfen. Der technische Temperaturbegrenzer wird nicht verändert oder durch Software ersetzt.
 
 Persönliche Anlagenkonfigurationen, Skript-Backups, ETS-Berichte, IDs und Zugangsdaten gehören nicht in dieses öffentliche Repository.
+
+## Anlagenkonfiguration übernehmen (v0.7)
+
+Wenn eine lokale Datei `config/Anlagenkonfiguration.json` im Modulordner existiert, kann sie mit der gleichnamigen Aktion in die Instanz übernommen werden. Vorher ungespeicherte Änderungen übernehmen. Die Aktion ergänzt fehlende Raumprofile, deren Wochenplanentwürfe und noch nicht konfigurierte Zentralvariablen; bereits vorhandene Raumprofile, Wochenplanentwürfe und Zuordnungen bleiben bestehen. Die Instanzkonfiguration wird neu geladen. Nicht vorhandene Variablen werden gemeldet. Die erkannten Zuordnungen sind in der Diagnose zu prüfen. Es erfolgen keine Schreibzugriffe auf KNX oder bestehende Heizungswochenpläne. Keine persönlichen Konfigurationsdateien in öffentlichen Repositories speichern.

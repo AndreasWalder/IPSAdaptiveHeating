@@ -84,6 +84,66 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             echo 'Raumprofile ergänzt. Konfiguration neu öffnen.';
         } catch(Throwable $e) { echo $e->getMessage(); }
     }
+    public function LoadInstallationDefaults(): void
+    {
+        try {
+            $path=__DIR__.'/../config/Anlagenkonfiguration.json';
+            if (!is_file($path)||!is_readable($path)) throw new RuntimeException('Keine Anlagenkonfiguration im Modulordner vorhanden. Alternativ lokale JSON-Datei importieren.');
+            $raw=file_get_contents($path);
+            if ($raw===false||strlen($raw)>2000000) throw new RuntimeException('Anlagenkonfiguration nicht lesbar oder zu groß.');
+            $d=json_decode($raw,true,512,JSON_THROW_ON_ERROR);
+            $defaults=$d['RoomProfiles']??[]; $plans=$d['SchedulePoints']??[];
+            if (!is_array($defaults)||!$defaults||!is_array($plans)) throw new RuntimeException('Anlagenkonfiguration ungültig.');
+            IPSAHRoomProfiles::validate($defaults,$plans);
+            [$profiles,$points]=$this->config();
+            $root=$d['RootID']??0;
+            if (!is_int($root)||$root<=1||!IPS_ObjectExists($root)||IPS_GetObject($root)['ObjectType']!==0) throw new RuntimeException('Heizungs-Elternobjekt aus der Anlagenkonfiguration nicht gefunden.');
+            $current=$this->ReadPropertyInteger('RootID');
+            if ($current!==0&&$current!==$root) throw new RuntimeException('Anlagenkonfiguration gehört zu einem anderen Heizungszweig.');
+            foreach ([[$root,$this->InstanceID],[$this->InstanceID,$root]] as [$node,$target]) {
+                $seen=[];
+                while ($node>0&&IPS_ObjectExists($node)&&!isset($seen[$node])) {
+                    if ($node===$target) throw new RuntimeException('Modul außerhalb des Heizungszweigs anlegen.');
+                    $seen[$node]=true; $node=IPS_GetParent($node);
+                }
+            }
+            $existing=array_column($profiles,null,'Room');
+            $added=[]; $warnings=[]; $ids=[];
+            foreach ($defaults as $p) {
+                if (isset($existing[$p['Room']])) continue;
+                foreach (['SensorID','DemandID'] as $key) {
+                    $id=(int)($p[$key]??0);
+                    if ($id>0&&!IPS_VariableExists($id)) {
+                        $warnings[]=$p['Room'].': '.$key.' nicht gefunden, automatische Zuordnung verwenden.';
+                        $p[$key]=0;
+                    }
+                }
+                $profiles[]=$p; $added[$p['Room']]=true;
+            }
+            $n=0;
+            foreach ($plans as $s) {
+                if (!isset($added[$s['Room']])) continue;
+                $points[]=$s; $n++;
+            }
+            if ($current===0) $ids['RootID']=$root;
+            foreach (['OutdoorID','FlowID','ReturnID','FlowTargetID','PumpID','PumpRequestID'] as $key) {
+                if ($this->ReadPropertyInteger($key)!==0) continue;
+                $id=$d[$key]??0;
+                if (is_int($id)&&$id>1&&IPS_VariableExists($id)) $ids[$key]=$id;
+                elseif ($id!==0) $warnings[]=$key.' nicht gefunden, bleibt offen.';
+            }
+            IPSAHRoomProfiles::validate($profiles,$points);
+            $newProfiles=$this->json($profiles); $newPoints=$this->json($points);
+            // Nur eigene Modul-Eigenschaften; keine Aktor-, Pumpen- oder Wochenplan-Schreibzugriffe.
+            foreach ($ids as $key=>$id) IPS_SetProperty($this->InstanceID,$key,$id);
+            IPS_SetProperty($this->InstanceID,'RoomProfiles',$newProfiles);
+            IPS_SetProperty($this->InstanceID,'SchedulePoints',$newPoints);
+            IPS_ApplyChanges($this->InstanceID);
+            $this->ReloadForm();
+            echo count($added).' Räume und '.$n.' Wochenplanpunkte ergänzt, '.count($ids).' zentrale Zuordnungen gesetzt. Bereits konfigurierte Räume und Wochenpläne bleiben erhalten.';
+            if ($warnings) echo "\n".implode("\n",$warnings);
+        } catch(Throwable $e) { echo 'Übernahme nicht möglich: '.$e->getMessage(); }
+    }
     public function ImportConfiguration(string $encoded): void
     {
         try {

@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.5 · Heizungsanalyse, Raumprofile und Wochenplanentwürfe. Keine Steuerung von KNX, Pumpe oder Fernwärme."
+      "caption": "V0.7 · Heizungsanalyse. Gespeicherte Anlagenkonfiguration mit einem Klick übernehmen (unten). Keine KNX-Ansteuerung."
     },
     {
       "type": "SelectObject",
@@ -71,7 +71,7 @@
         {
           "name": "Room",
           "caption": "Raum",
-          "width": "auto",
+          "width": "190px",
           "save": true,
           "edit": {
             "type": "ValidationTextBox"
@@ -299,7 +299,7 @@
         {
           "name": "Room",
           "caption": "Raum",
-          "width": "auto",
+          "width": "190px",
           "save": true,
           "edit": {
             "type": "ValidationTextBox"
@@ -402,6 +402,11 @@
     }
   ],
   "actions": [
+    {
+      "type": "Button",
+      "caption": "Anlagenkonfiguration automatisch übernehmen",
+      "onClick": "IPSAH_LoadInstallationDefaults($id);"
+    },
     {
       "type": "Button",
       "caption": "Räume automatisch ergänzen (gespeicherte Konfiguration)",
