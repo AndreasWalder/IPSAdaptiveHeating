@@ -3,13 +3,33 @@ declare(strict_types=1);
 
 final class IPSAdaptiveHeatingData
 {
-    public static function scan(int $root): array
+    // Parent traversal also detects links to our own variables outside the excluded branch.
+    public static function isInSubtree(int $node,int $ancestor): bool
     {
-        if ($root <= 1 || !IPS_ObjectExists($root)) throw new RuntimeException('Heizungs-Elternobjekt fehlt.');
+        if ($ancestor<=1) return false;
+        $seen=[];
+        while ($node>0&&IPS_ObjectExists($node)&&!isset($seen[$node])) {
+            if ($node===$ancestor) return true;
+            $seen[$node]=true;
+            $node=IPS_GetParent($node);
+        }
+        return false;
+    }
+
+    public static function validateRoot(int $root,int $exclude=0): void
+    {
+        if ($root<=1||!IPS_ObjectExists($root)) throw new RuntimeException('Gültigen Heizungszweig wählen.');
+        // The module may be below the root, but the root itself cannot be inside the module.
+        if (self::isInSubtree($root,$exclude)) throw new RuntimeException('Heizungszweig darf nicht die Modulinstanz selbst oder eines ihrer Unterobjekte sein.');
+    }
+
+    public static function scan(int $root,int $exclude=0): array
+    {
+        self::validateRoot($root,$exclude);
         $objects=[]; $variables=[]; $seen=[]; $pending=[$root];
         while ($pending) {
             $id=(int)array_pop($pending);
-            if (isset($seen[$id]) || !IPS_ObjectExists($id)) continue;
+            if ($id===$exclude || isset($seen[$id]) || !IPS_ObjectExists($id)) continue;
             $seen[$id]=true;
             $o=IPS_GetObject($id);
             $row=['ID'=>$id,'ParentID'=>$o['ParentID'],'Type'=>$o['ObjectType'],'Name'=>$o['ObjectName'],
@@ -17,6 +37,7 @@ final class IPSAdaptiveHeatingData
             $target=$id;
             if ($o['ObjectType']===6) {
                 $target=(int)IPS_GetLink($id)['TargetID'];
+                if (self::isInSubtree($target,$exclude)) continue;
                 $row['TargetID']=$target;
             }
             $objects[]=$row;

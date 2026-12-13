@@ -38,14 +38,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
     private function root(): int
     {
         $r=$this->ReadPropertyInteger('RootID');
-        if ($r<=1||!IPS_ObjectExists($r)||$r===$this->InstanceID) throw new RuntimeException('Gültigen Heizungszweig wählen.');
-        foreach ([[$r,$this->InstanceID],[$this->InstanceID,$r]] as [$node,$target]) {
-            $seen=[];
-            while ($node>0&&IPS_ObjectExists($node)&&!isset($seen[$node])) {
-                if ($node===$target) throw new RuntimeException('Modul außerhalb des Heizungszweigs anlegen.');
-                $seen[$node]=true; $node=IPS_GetParent($node);
-            }
-        }
+        IPSAdaptiveHeatingData::validateRoot($r,$this->InstanceID);
         return $r;
     }
     private function json($value): string
@@ -64,7 +57,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         return [$p,$s];
     }
     private function now(): DateTimeImmutable { return new DateTimeImmutable('now'); }
-    private function mapping(): array { return IPSAdaptiveHeatingData::candidates(IPSAdaptiveHeatingData::scan($this->root())); }
+    private function mapping(): array { return IPSAdaptiveHeatingData::candidates(IPSAdaptiveHeatingData::scan($this->root(),$this->InstanceID)); }
     public function Discover(): void
     {
         try {
@@ -100,13 +93,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             if (!is_int($root)||$root<=1||!IPS_ObjectExists($root)||IPS_GetObject($root)['ObjectType']!==0) throw new RuntimeException('Heizungs-Elternobjekt aus der Anlagenkonfiguration nicht gefunden.');
             $current=$this->ReadPropertyInteger('RootID');
             if ($current!==0&&$current!==$root) throw new RuntimeException('Anlagenkonfiguration gehört zu einem anderen Heizungszweig.');
-            foreach ([[$root,$this->InstanceID],[$this->InstanceID,$root]] as [$node,$target]) {
-                $seen=[];
-                while ($node>0&&IPS_ObjectExists($node)&&!isset($seen[$node])) {
-                    if ($node===$target) throw new RuntimeException('Modul außerhalb des Heizungszweigs anlegen.');
-                    $seen[$node]=true; $node=IPS_GetParent($node);
-                }
-            }
+            IPSAdaptiveHeatingData::validateRoot($root,$this->InstanceID);
             $existing=array_column($profiles,null,'Room');
             $added=[]; $warnings=[]; $ids=[];
             foreach ($defaults as $p) {

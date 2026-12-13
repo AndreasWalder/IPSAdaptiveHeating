@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.7 · Heizungsanalyse. Gespeicherte Anlagenkonfiguration mit einem Klick übernehmen (unten). Keine KNX-Ansteuerung."
+      "caption": "V0.8 · Heizungsanalyse. Instanz auch im Heizungszweig möglich. Anlagenkonfiguration mit einem Klick übernehmen (unten). Keine KNX-Ansteuerung."
     },
     {
       "type": "SelectObject",

@@ -1,10 +1,10 @@
-# IPSAdaptiveHeating 0.7
+# IPSAdaptiveHeating 0.8
 
 Lokale Heizungsanalyse für IP-Symcon ab 8.1. Die KNX-Grundregelung bleibt unverändert. Dieses Projekt liest Werte, erstellt Wochenplanentwürfe und diagnostische Empfehlungen, steuert aber keine Heizungsaktoren, Pumpen, Mischer oder Wärmeerzeuger an.
 
 ## Installation
 
-In Symcon unter Kerninstanzen → Modules die Git-Bibliothek dieses Repositorys auf dem Branch main hinzufügen. Instanz IPSAdaptiveHeating außerhalb des Heizungszweigs anlegen. Heizungs-Elternobjekt auswählen, Änderungen übernehmen, dann Räume automatisch ergänzen und die Konfiguration neu öffnen. Alternativ eine lokale JSON-Profil-Datei über die Import-Aktion auswählen. Die Datei enthält RoomProfiles, SchedulePoints und optional RootID, OutdoorID, FlowID, ReturnID, FlowTargetID, PumpID, PumpRequestID sowie LearningStart. Sie wird nicht an GitHub gesendet.
+In Symcon unter Kerninstanzen → Modules die Git-Bibliothek dieses Repositorys auf dem Branch main hinzufügen. Instanz IPSAdaptiveHeating innerhalb oder außerhalb des Heizungszweigs anlegen. Die eigene Instanz mit allen Unterobjekten und Links auf ihre Variablen wird beim Scan ausgeschlossen. Die Instanz selbst oder eines ihrer Unterobjekte darf nicht als Heizungs-Elternobjekt ausgewählt werden. Heizungs-Elternobjekt auswählen, Änderungen übernehmen, dann Räume automatisch ergänzen und die Konfiguration neu öffnen. Alternativ eine lokale JSON-Profil-Datei über die Import-Aktion auswählen. Die Datei enthält RoomProfiles, SchedulePoints und optional RootID, OutdoorID, FlowID, ReturnID, FlowTargetID, PumpID, PumpRequestID sowie LearningStart. Sie wird nicht an GitHub gesendet.
 
 Die Erkennung unterstützt die Zweige Ist, Soll, Basissollwert, SollwertTaster, Stellgröße, Zentral und Status. Links werden auf die Zielvariablen aufgelöst. Nicht eindeutige Zuordnungen bleiben sichtbar. Die Profilfelder erlauben individuelle Sensor- und Stellgrößen-Auswahl, Heizungsart, Reglerprofil (ABB extern, MDT .02, MDT .03), Bodenbelag, Komfortwunsch, Tagzeiten und Mindest-Sollwert. Die Reglerprofile kennzeichnen die Topologie; es gibt keine aktorspezifischen Schreibbefehle.
 
@@ -29,3 +29,5 @@ Persönliche Anlagenkonfigurationen, Skript-Backups, ETS-Berichte, IDs und Zugan
 ## Anlagenkonfiguration übernehmen (v0.7)
 
 Wenn eine lokale Datei `config/Anlagenkonfiguration.json` im Modulordner existiert, kann sie mit der gleichnamigen Aktion in die Instanz übernommen werden. Vorher ungespeicherte Änderungen übernehmen. Die Aktion ergänzt fehlende Raumprofile, deren Wochenplanentwürfe und noch nicht konfigurierte Zentralvariablen; bereits vorhandene Raumprofile, Wochenplanentwürfe und Zuordnungen bleiben bestehen. Die Instanzkonfiguration wird neu geladen. Nicht vorhandene Variablen werden gemeldet. Die erkannten Zuordnungen sind in der Diagnose zu prüfen. Es erfolgen keine Schreibzugriffe auf KNX oder bestehende Heizungswochenpläne. Keine persönlichen Konfigurationsdateien in öffentlichen Repositories speichern.
+
+Der Regressionstest `php tests/scan_exclusion.php` verwendet einen simulierten Objektbaum für die Platzierung innerhalb und außerhalb des Heizungszweigs, den Ausschluss eigener Unterobjekte und Links sowie die Ablehnung eines ungültigen Scan-Roots.
