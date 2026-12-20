@@ -142,7 +142,7 @@ final class IPSAHProgress
         foreach ($report['Rooms'] as $r) {
             $c=$r['TargetComparison']??[];
             if (!empty($c['TemperatureBelowMinimum'])||!empty($c['RegulatorBelowMinimum'])) $add('High',$r['Room'],'MINIMUM_REVIEW','Mindestziel und bestehende Regelung prüfen; Messwertalter beachten.');
-            if (($r['ScheduleAudit']['State']??'')==='LiveScheduleStatusMismatch') $add('Medium',$r['Room'],'SCHEDULE_REVIEW','Originalwochenplan weicht vom Status ab; Ursache offen.');
+            if (($r['ScheduleAudit']['State']??'')==='LiveScheduleStatusMismatch') $add('Medium',$r['Room'],'SCHEDULE_REVIEW','Originalwochenplan weicht vom Status ab; '.($r['ScheduleAudit']['ExecutionEvidence']['Classification']??'Ursache offen').'. Kein Nachweis manueller Eingriffe.');
             if (($r['TemperatureSensorCheck']['State']??'')==='ConstantValueReview') $add('Medium',$r['Room'],'CONSTANT_SENSOR','Messwert unverändert; Zuordnung prüfen.');
             if (($r['Heating']??'')!=='Beobachtung'&&empty($r['Fresh'])) $add('High',$r['Room'],'LIVE_DATA_REVIEW','Aktuelle Messwerte nicht vollständig oder nicht frisch.');
         }
@@ -169,6 +169,22 @@ final class IPSAHProgress
         }
         $archives=[];
         foreach ($analysis['ArchiveChecklist']??[] as $e) $archives[]=['Room'=>$e['Room'],'Role'=>$e['Role'],'VariableID'=>(string)$e['VariableID'],'State'=>$e['State']];
-        return ['AutomaticPlanTable'=>$plans,'ArchiveReviewTable'=>$archives];
+        $ext=$analysis['Danfoss']['ExtendedAnalysis']??[];
+        $episodes=[];
+        foreach ($ext['FlowEpisodes']['Episodes']??[] as $e) $episodes[]=['At'=>$e['PeakAt'],'Peak'=>$fmt($e['PeakC']),'Target'=>$fmt($e['TargetAtPeakC']),
+            'Minutes'=>number_format($e['DurationSeconds']/60,1,',','.'),
+            'Tank'=>$e['TankChangeAroundEpisodeK']===null?'–':number_format($e['TankChangeAroundEpisodeK'],2,',','.').' K'];
+        $energy=[];
+        foreach ($ext['StationEnergy']['Daily']??[] as $d) $energy[]=['Date'=>$d['Date'].($d['Partial']?' (Teilzeitraum)':''),
+            'Energy'=>$d['EnergyKWh']===null?'–':number_format($d['EnergyKWh'],2,',','.').' kWh',
+            'Coverage'=>number_format($d['CoveragePercent'],1,',','.').' %','State'=>$d['State']];
+        $evidence=[];
+        foreach ($analysis['Rooms']??[] as $r) {
+            $s=$r['ScheduleAudit']??[];$e=$s['ExecutionEvidence']??[];
+            if (($s['State']??'')!=='LiveScheduleStatusMismatch') continue;
+            $evidence[]=['Room'=>$r['Room'],'Expected'=>$s['LiveExpectedMode']??'–','Actual'=>$s['ActualMode']??'–',
+                'Point'=>$e['LastExpectedPointAt']??'–','State'=>$e['Classification']??'Unbekannt'];
+        }
+        return ['AutomaticPlanTable'=>$plans,'ArchiveReviewTable'=>$archives,'FlowEpisodeTable'=>$episodes,'StationEnergyTable'=>$energy,'ScheduleEvidenceTable'=>$evidence];
     }
 }

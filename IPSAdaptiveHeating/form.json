@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.20 · Danfoss P330.15, optionaler Rücklauf und Vorlauf-Ist/Soll. Keine KNX-Ansteuerung."
+      "caption": "V0.21 · Danfoss-Vorlaufspitzen, Fernwärmeverbrauch, Heizkurvenstudie und Wochenplandiagnose. Keine KNX-Ansteuerung."
     },
     {
       "type": "SelectObject",
@@ -529,6 +529,126 @@
           "name": "State",
           "caption": "Status",
           "width": "120px",
+          "save": false
+        }
+      ],
+      "values": []
+    },
+    {
+      "type": "List",
+      "name": "FlowEpisodeTable",
+      "caption": "Danfoss – Vorlaufspitzen über ECL-Sollwertgrenze",
+      "rowCount": 10,
+      "add": false,
+      "delete": false,
+      "loadValuesFromConfiguration": false,
+      "columns": [
+        {
+          "name": "At",
+          "caption": "Spitze am",
+          "width": "200px",
+          "save": false
+        },
+        {
+          "name": "Peak",
+          "caption": "Vorlauf",
+          "width": "95px",
+          "save": false
+        },
+        {
+          "name": "Target",
+          "caption": "Soll an Spitze",
+          "width": "120px",
+          "save": false
+        },
+        {
+          "name": "Minutes",
+          "caption": "Dauer (min)",
+          "width": "100px",
+          "save": false
+        },
+        {
+          "name": "Tank",
+          "caption": "Speicher Δ",
+          "width": "105px",
+          "save": false
+        }
+      ],
+      "values": []
+    },
+    {
+      "type": "List",
+      "name": "StationEnergyTable",
+      "caption": "Fernwärme Gesamtstation – Tageszählerdifferenzen",
+      "rowCount": 10,
+      "add": false,
+      "delete": false,
+      "loadValuesFromConfiguration": false,
+      "columns": [
+        {
+          "name": "Date",
+          "caption": "Datum",
+          "width": "190px",
+          "save": false
+        },
+        {
+          "name": "Energy",
+          "caption": "Energie",
+          "width": "140px",
+          "save": false
+        },
+        {
+          "name": "Coverage",
+          "caption": "Abdeckung",
+          "width": "110px",
+          "save": false
+        },
+        {
+          "name": "State",
+          "caption": "Messqualität",
+          "width": "200px",
+          "save": false
+        }
+      ],
+      "values": []
+    },
+    {
+      "type": "List",
+      "name": "ScheduleEvidenceTable",
+      "caption": "Wochenplankonflikte – zeitliche Indizien, kein Nachweis manueller Eingriffe",
+      "rowCount": 10,
+      "add": false,
+      "delete": false,
+      "loadValuesFromConfiguration": false,
+      "columns": [
+        {
+          "name": "Room",
+          "caption": "Raum",
+          "width": "185px",
+          "save": false
+        },
+        {
+          "name": "Expected",
+          "caption": "Plan",
+          "width": "100px",
+          "save": false
+        },
+        {
+          "name": "Actual",
+          "caption": "Status",
+          "width": "100px",
+          "save": false
+        },
+        {
+          "name": "Point",
+          "caption": "Letzter Sollpunkt",
+          "width": "210px",
+          "save": false
+        },
+        {
+          "name": "State",
+          "caption": "Zeitliche Einordnung",
+          "width": "310px",
           "save": false
         }
       ],

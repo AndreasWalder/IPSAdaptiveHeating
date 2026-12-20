@@ -72,6 +72,7 @@ final class IPSAHInstallationImport
                 if (count($list)!==1) throw new RuntimeException('Kein eindeutiger Wochenplan im Objektbaum.');
                 $e=$list[0]['Event'];
                 $audit[$room]['Active']=(bool)($e['EventActive']??false);
+                foreach (['LastRun','NextRun','LastActionID','NextActionID'] as $field) if (isset($e[$field])&&is_numeric($e[$field])) $audit[$room][$field]=(int)$e[$field];
                 if (empty($e['EventActive'])) { $audit[$room]['State']='Inactive'; throw new RuntimeException('Vorhandener Wochenplan ist deaktiviert.'); }
                 $audit[$room]['State']='Unsupported';
                 $roomPoints=self::schedulePoints($room,$e);

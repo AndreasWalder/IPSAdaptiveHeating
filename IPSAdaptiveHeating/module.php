@@ -9,6 +9,7 @@ require_once __DIR__.'/../libs/AdvancedAnalysis.php';
 require_once __DIR__.'/../libs/WeeklyDraft.php';
 require_once __DIR__.'/../libs/Progress.php';
 require_once __DIR__.'/../libs/PlantContext.php';
+require_once __DIR__.'/../libs/PlantDiagnostics.php';
 require_once __DIR__.'/../libs/Environment.php';
 require_once __DIR__.'/../libs/LongDiagnostics.php';
 
@@ -29,6 +30,8 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         $this->RegisterAttributeString('BasementArchiveCache','{}');
         $this->RegisterAttributeString('EnvironmentDiscovery','{}');
         $this->RegisterAttributeString('LongComfortCache','{}');
+        $this->RegisterAttributeString('PlantStudySnapshots','{}');
+        $this->RegisterAttributeString('PlantEnergyCache','{}');
         $this->RegisterVariableString('Status','Status',[],10);
         $this->RegisterVariableString('Dashboard','Heizungsübersicht',['PRESENTATION'=>VARIABLE_PRESENTATION_WEB_CONTENT,'HTML_TYPE'=>0,'PADDING'=>false],15);
         $this->RegisterVariableString('Rooms','Raumzuordnung (JSON)',[],20);
@@ -338,7 +341,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                     if ($h['QueryComplete']) $weatherBins[$kind]=IPSAHThermalModel::bins($h['Rows'],$start,$end,0,$v['High']);
                 }
             }
-            $outBins=[]; $flowBins=[];
+            $outBins=[]; $flowBins=[];$plantDemandBins=[];$expectedFloorRooms=count(array_filter($profiles,static fn($p)=>($p['Heating']??'')==='Fussboden'));
             if ($history) {
                 $outHistory=$get((int)$central['OutdoorID']['ID']);
                 $flowHistory=$get((int)$central['FlowID']['ID']);
@@ -383,6 +386,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                         $targetStats['BoundaryRecordUsed']=$targetHistory['BoundaryRecordUsed']??false;
                         $targetBins=$targetHistory['QueryComplete']?IPSAHThermalModel::bins($targetHistory['Rows'],$start,$end,7,35):[];
                         $demandBins=IPSAHThermalModel::bins($dh['Rows'],$start,$end,0,100);
+                        if ($plant&&$p['Heating']==='Fussboden'&&$demandID>1&&$dh['QueryComplete']) $plantDemandBins[$demandID]=$demandBins;
                         $model=IPSAHThermalModel::build($tempBins,$demandBins,$outBins,$flowBins,$complete);
                         $forecast=IPSAHAdvancedAnalysis::forecast($tempBins,$demandBins,$outBins,$flowBins,$targetBins,$complete);
                         $multi=IPSAHAdvancedAnalysis::multiHorizon($tempBins,$demandBins,$outBins,$flowBins,$targetBins,$complete);
@@ -430,6 +434,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 $scheduleAudit=IPSAHAdvancedAnalysis::schedule($p,$plan,$liveSchedules['Points'],$liveSchedules['Audit'][$name]??[],$actualMode,$now);
                 $scheduleAudit=IPSAHAdvancedAnalysis::scheduleDetails($scheduleAudit,$modeItems,$c['betriebsart']??[],$end);
                 $scheduleAudit=IPSAHLongDiagnostics::schedule($scheduleAudit,$c,$target,$end);
+                $scheduleAudit['ExecutionEvidence']=IPSAHPlantDiagnostics::scheduleEvidence($scheduleAudit,$liveSchedules['Points'],$p,$c,$now);
                 $comfort=IPSAHAdvancedAnalysis::comfort($p,$plan,$temp,$target,$demand,$dstats,$fresh);
                 $recommendation=IPSAHThermalModel::recommendation($p,$plan,$temp,$target,$demand,$fresh,$model,$modeConflict);
                 $rows[]=['Room'=>$name,'Regulator'=>$p['Regulator'],'Floor'=>$p['Floor'],'Heating'=>$p['Heating'],'ProfileConfigured'=>isset($by[$name]),
@@ -562,6 +567,88 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                     }
                 }
                 $report['Danfoss']['AdditionalLive']=$extra;
+                $plantSignature=hash('sha256',$this->json([$plant,$central['OutdoorID']['ID'],$central['FlowID']['ID'],$central['FlowTargetID']['ID'],$central['PumpID']['ID'],$profiles,$points,
+                    array_map(static fn($v)=>array_intersect_key($v,array_fill_keys(['Room','SensorID','DemandID','TargetID'],true)),$rows),
+                    array_column($extra,'SourceMatched'),$learningStart]));
+                if ($history) {
+                    $energyID=!empty($extra['StationEnergyKWh']['SourceMatched'])?(int)$extra['StationEnergyKWh']['ID']:0;
+                    $tankID=!empty($extra['TankTemperatureC']['SourceMatched'])?(int)$extra['TankTemperatureC']['ID']:0;
+                    $energyHistory=$get($energyID);$tankHistory=$get($tankID);
+                    $meterFresh=$extra['StationEnergyKWh']['Fresh']??false;
+                    $meterEnd=$meterFresh?$end:min($end,max($start,(int)($extra['StationEnergyKWh']['Updated']??0)));
+                    $counter=IPSAHPlantDiagnostics::counter($energyHistory['QueryComplete']?$energyHistory['Rows']:[],$start,$meterEnd);
+                    $energy=IPSAHPlantDiagnostics::calendarEnergy($counter,$start,$end,$now->getTimezone());
+                    $energy['WindowHours']=round(($end-$start)/3600,2);
+                    $energy['ArchiveLogging']=$checkLogging($energyID);
+                    $energy['QueryComplete']=$energyHistory['QueryComplete'];
+                    $energy['LiveCounterFresh']=$meterFresh;
+                    $energy['LatestEligibleArchiveEnd']=$meterEnd;
+                    $contextSources=[];
+                    foreach (['Fernwärme Gesamtstation Zählerstand'=>$energyID,'Warmwasserspeicher S10'=>$tankID,'Führungs-Vorlauf S3'=>(int)$plant['MasterFlowID']] as $role=>$id) {
+                        $log=$checkLogging($id);$contextSources[$role]=$log;
+                        if ($id>1&&$log['State']!=='Enabled') $report['ArchiveChecklist'][]=array_merge($log,['Room'=>'Zentral','Role'=>$role]);
+                    }
+                    $tankBins=$tankHistory['QueryComplete']?IPSAHThermalModel::bins($tankHistory['Rows'],$start,$end,0,100):[];
+                    $demand=IPSAHPlantDiagnostics::demand($plantDemandBins,$expectedFloorRooms);
+                    $mapped=$report['Danfoss']['FloorCircuit']['MappingConfirmed'];
+                    $associations=IPSAHPlantDiagnostics::associations($demand,$expectedFloorRooms,$outBins,$mapped?$flowBins:[],$pumpBins,$tankBins,$counter,$start);
+                    $spikes=[];
+                    if ($mapped) {
+                        $targetHistory=$get((int)$central['FlowTargetID']['ID']);
+                        $mf=$get((int)$plant['MasterFlowID']);
+                        $spikes=IPSAHPlantDiagnostics::spikes(
+                            IPSAHPlantDiagnostics::intervals($flowHistory['QueryComplete']?$flowHistory['Rows']:[],$start,$end,0,100),
+                            IPSAHPlantDiagnostics::intervals($targetHistory['QueryComplete']?$targetHistory['Rows']:[],$start,$end,0,100),
+                            IPSAHPlantDiagnostics::intervals($tankHistory['QueryComplete']?$tankHistory['Rows']:[],$start,$end,0,100),
+                            IPSAHPlantDiagnostics::intervals($mf['QueryComplete']?$mf['Rows']:[],$start,$end,0,120),$start,$end,
+                            (float)$plant['ConfigurationSnapshot']['FloorFlowMaxC'],$now->getTimezone());
+                    }
+                    // Up to 28 completed calendar days, cache once per day; no repeated lengthy archive query on live scans.
+                    $energyCache=json_decode($this->ReadAttributeString('PlantEnergyCache'),true)?:[];
+                    $midnight=$now->setTime(0,0);$longEnd=$midnight->getTimestamp();
+                    $longStart=max($learningStart,$midnight->modify('-28 days')->getTimestamp());
+                    $energyKey=$midnight->format(DATE_ATOM).'|'.$energyID.'|'.($energy['ArchiveLogging']['ArchiveID']??0).'|'.$learningStart;
+                    if (($energyCache['Key']??null)!==$energyKey||($energy['ArchiveLogging']['State']==='Enabled'&&empty($energyCache['Data']['QueryComplete'])&&$end-($energyCache['ComputedAt']??0)>3600)||($meterFresh&&empty($energyCache['MeterReachedEnd']))) {
+                        $h=['Rows'=>[],'QueryComplete'=>false];
+                        if ($longStart<$longEnd&&$energy['ArchiveLogging']['State']==='Enabled') {
+                            try {$h=IPSAdaptiveHeatingData::history($energy['ArchiveLogging']['ArchiveID'],$energyID,$longStart,$longEnd,$learningStart);} catch(Throwable $e) {}
+                        }
+                        $longMeterEnd=$meterFresh?$longEnd:min($longEnd,max($longStart,(int)($extra['StationEnergyKWh']['Updated']??0)));
+                        $longEnergy=IPSAHPlantDiagnostics::counter($h['QueryComplete']?$h['Rows']:[],$longStart,$longMeterEnd);
+                        $longData=$longStart<$longEnd?IPSAHPlantDiagnostics::calendarEnergy($longEnergy,$longStart,$longEnd,$now->getTimezone()):[];
+                        unset($longData['RecentHourly']);
+                        $longData['QueryComplete']=$h['QueryComplete'];$longData['RequestedCalendarDays']=28;
+                        $longData['Weeks']=[];
+                        for ($i=0;$i<4;$i++) {
+                            $a=$midnight->modify('-'.(7*($i+1)).' days')->getTimestamp();$b=$midnight->modify('-'.(7*$i).' days')->getTimestamp();
+                            $longData['Weeks'][]=IPSAHPlantDiagnostics::counterWindow($longEnergy,$a,$b);
+                        }
+                        $energyCache=['Key'=>$energyKey,'ComputedAt'=>$end,'MeterReachedEnd'=>$longMeterEnd===$longEnd,'Data'=>$longData];
+                        $this->WriteAttributeString('PlantEnergyCache',IPSAHDiagnosticReport::encode($energyCache));
+                    }
+                    $lowHours=$associations['DemandGroups']['AllNoDemand']['Hours']+$associations['DemandGroups']['MeanBelow5Percent']['Hours'];
+                    $comfortOK=true;$comfortRooms=0;
+                    foreach ($rows as $room) {
+                        $ref=$room['HistoricalComfortReference']??[];$period=$ref['Periods']['Day']??[];
+                        if (($room['AutomaticWeeklyPlan']['DayTarget']??null)===null) continue;
+                        $comfortRooms++;
+                        if (($period['Hours']??0)<96||($period['BelowPercent']??100)>10||(($ref['MinimumObservedHours']??0)>0&&($ref['HourlyMeansBelowMinimum']??0)>0.1*$ref['MinimumObservedHours'])) $comfortOK=false;
+                    }
+                    $currentStudy=['WeatherBands'=>array_map(static fn($v)=>['OutdoorFromC'=>$v['OutdoorFromC'],'Hours'=>$v['Hours']],$associations['OutdoorBands']),'Start'=>$start,'End'=>$end,'Signature'=>$plantSignature,'OutdoorMeanC'=>$central['OutdoorID']['Stats']['Mean']??null,
+                        'FlowMeanC'=>$central['FlowID']['Stats']['Mean']??null,'StationEnergyKWh'=>$energy['Period']['EnergyKWh'],
+                        'DemandCoveredHours'=>$associations['AllRoomPairedHours'],'LowDemandHours'=>$lowHours,'ComfortRooms'=>$comfortRooms,
+                        'CoverageOK'=>$mapped&&$associations['AllRoomPairedHours']>=152&&count($outBins)>=152&&count($flowBins)>=152,
+                        'LowDemandEvidence'=>$lowHours>=0.75*max(1,$associations['AllRoomPairedHours']),
+                        'ComfortEvidence'=>$comfortRooms>0&&$comfortOK&&($spikes['EpisodeCount']??1)===0];
+                    $study=IPSAHPlantDiagnostics::study(json_decode($this->ReadAttributeString('PlantStudySnapshots'),true)?:[],$currentStudy,$now->getTimezone());
+                    $this->WriteAttributeString('PlantStudySnapshots',IPSAHDiagnosticReport::encode($study['Stored']));
+                    $report['Danfoss']['ExtendedAnalysis']=['ArchiveAt'=>$now->format(DATE_ATOM),'Signature'=>$plantSignature,
+                        'FlowEpisodes'=>$spikes,'StationEnergy'=>$energy,'CompletedCalendarEnergy'=>$energyCache['Data'],'ContextArchiveSources'=>$contextSources,
+                        'Associations'=>$associations,'HeatingCurveStudy'=>$study['Report'],'WriteEnabled'=>false];
+                } elseif (($previous['Danfoss']['ExtendedAnalysis']['Signature']??null)===$plantSignature) {
+                    $report['Danfoss']['ExtendedAnalysis']=$previous['Danfoss']['ExtendedAnalysis'];
+                    foreach ($report['Danfoss']['ExtendedAnalysis']['ContextArchiveSources']??[] as $role=>$log) if (($log['State']??'Enabled')!=='Enabled'&&($log['VariableID']??0)>1) $report['ArchiveChecklist'][]=array_merge($log,['Room'=>'Zentral','Role'=>$role]);
+                }
             }
             // The configured expectation changes diagnostics only, never pump operation.
             $report['CentralDiagnostics']=IPSAHProgress::pumpExpectation($report['CentralDiagnostics'],$central,$this->ReadPropertyBoolean('PumpContinuousExpected'));
@@ -571,6 +658,9 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 'RoomsWithHumidity'=>count(array_filter($rows,static fn($r)=>$r['Humidity']['State']==='HumidityAvailable'))];
             $report['StableModelPreference']=$history?IPSAHEnvironment::stableModels($report['LearningProgress'],$report):($previous['StableModelPreference']??[]);
             $report['PrioritizedIssues']=IPSAHProgress::issues($report);
+            $extended=$report['Danfoss']['ExtendedAnalysis']??[];
+            if (($extended['FlowEpisodes']['EpisodeCount']??0)>0) $report['PrioritizedIssues'][]=['Priority'=>(($extended['FlowEpisodes']['PeakAboveLimitC']??0)-($extended['FlowEpisodes']['LimitFromECLSnapshotC']??0)>=5?'High':'Medium'),'Scope'=>'Danfoss','Code'=>'FLOW_ABOVE_CONFIGURED_LIMIT','Detail'=>'Vorlauf-Ist über Sollwertbegrenzung des ECL-Snapshots beobachtet; Dauer und Reglerzustand fachlich prüfen. Kein bestätigter Defekt.'];
+            if (($extended['Associations']['NoDemandWarmFlowPumpOnHours']??0)>=12) $report['PrioritizedIssues'][]=['Priority'=>'Medium','Scope'=>'Danfoss','Code'=>'WARM_FLOW_NO_DEMAND','Detail'=>'Warmer Vorlauf und aktive Pumpe bei gleichzeitig sehr geringer Stellgröße aller erfassten Räume; hydraulische/energetische Bedeutung offen. Dauerbetrieb allein ist kein Fehler.'];
             foreach ($rows as $row) {
                 if ($row['SensorQuality']['ReviewSpread']) $report['PrioritizedIssues'][]=['Priority'=>'Medium','Scope'=>$row['Room'],'Code'=>'SENSOR_SPREAD','Detail'=>'Frische Raumfühler weichen um '.$row['SensorQuality']['SpreadK'].' K voneinander ab.'];
                 if ($row['Humidity']['HighHumidityObservation']===true) $report['PrioritizedIssues'][]=['Priority'=>'Medium','Scope'=>$row['Room'],'Code'=>'HUMIDITY_REVIEW','Detail'=>'Momentane relative Luftfeuchte ab 60 %; Verlauf und Oberflächen prüfen.'];
@@ -580,6 +670,8 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             foreach ($rows as $row) {
                 if (in_array($row['PersistentComfortState'],['FrequentlyAboveReference','FrequentlyBelowReference'],true)) $actions[]=['Priority'=>'Medium','Scope'=>$row['Room'],'Code'=>$row['PersistentComfortState'],'Detail'=>'Mindestens 75 % der belegten Tagstunden mehr als 0,5 K vom heutigen Planziel in gleicher Richtung entfernt; historische Referenz, kein Regelungstest.'];
             }
+            if (($extended['Associations']['NoDemandWarmFlowPumpOnHours']??0)>=12) $actions[]=['Priority'=>'Medium','Scope'=>'Danfoss','Code'=>'WARM_FLOW_NO_DEMAND','Detail'=>'Warmer Vorlauf trotz fehlender Raumheizanforderung beobachten. Kein Nachweis unnötiger Wärmezufuhr oder geschlossener Ventile.'];
+            if ($extended) $actions[]=['Priority'=>'Info','Scope'=>'Danfoss','Code'=>'HEATING_CURVE_STUDY','Detail'=>$extended['HeatingCurveStudy']['Recommendation']];
             if (!$report['HumidityDiscovery']['RoomsWithHumidity']) $actions[]=['Priority'=>'Info','Scope'=>'Feuchte','Code'=>'NO_FRESH_HUMIDITY','Detail'=>'Keine eindeutig zugeordneten frischen Luftfeuchtewerte; Feuchteschutz nicht beurteilbar.'];
             if ($report['ArchiveChecklist']) $actions[]=['Priority'=>'Medium','Scope'=>'Archiv','Code'=>'ARCHIVE_REVIEW','Detail'=>count($report['ArchiveChecklist']).' relevante Archivzuordnungen prüfen.'];
             $report['ActionOverview']=array_slice($actions,0,20);
@@ -629,6 +721,20 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             $show=static fn($k)=>!empty($extra[$k]['Fresh'])?$extra[$k]['FormattedValue']:'–';
             $html.='<p>Heizmodus: '.$esc($show('HeatingControllerMode')).' · Status: '.$esc($show('HeatingControllerStatus')).' · Warmwasser: '.$esc($show('TankTemperatureC')).' · Wärmemengenzähler gesamt: '.$esc($show('StationEnergyKWh')).'</p>';
             $html.='<p>FBH-Vorlauf Ist/Soll: Abweichung '.$n($floor['FlowTargetErrorK'],'K').' · Räume ohne Anforderung: '.$esc($demand['ZeroDemandRooms']).'/'.$esc($demand['FreshRooms']).' · Heizkurve '.$esc($d['ConfigurationSnapshot']['HeatingCurve']).' (ECL-Export, nicht live).</p>';
+            if (!empty($d['ExtendedAnalysis'])) {
+                $ex=$d['ExtendedAnalysis'];$sp=$ex['FlowEpisodes'];$en=$ex['StationEnergy'];$asc=$ex['Associations'];$study=$ex['HeatingCurveStudy'];
+                $html.='<h3>Danfoss Anlagenanalyse</h3><p>Archivstand: '.$esc($ex['ArchiveAt']).' · Gesamtstation Zählerdifferenz ('.$esc($en['WindowHours']??'–').' h): <b>'.$n($en['Period']['EnergyKWh']??null,'kWh').'</b> · Keine FBH-Verbrauchsmessung.</p>';
+                $lastWeek=$ex['CompletedCalendarEnergy']['Weeks'][0]??[];
+                $html.='<p>Letzte 7 abgeschlossene Kalendertage: '.$n($lastWeek['EnergyKWh']??null,'kWh').' · Archivabdeckung '.$n($lastWeek['CoveragePercent']??null,'%').'</p>';
+                $html.='<p>Vorlauf über ECL-Sollwertgrenze: '.$esc($sp['EpisodeCount']??'–').' Episoden · Dauer: '.$n(isset($sp['AboveLimitSeconds'])?$sp['AboveLimitSeconds']/60:null,'min').' · Spitze: '.$n($sp['PeakAboveLimitC']??null,'°C').'</p>';
+                $html.='<p>Warmer Vorlauf und Pumpe bei fehlender Raumheizanforderung: '.$n($asc['NoDemandWarmFlowPumpOnHours'],'h').' (keine direkte Ventilrückmeldung).</p>';
+                $html.='<p>Heizkurvenstudie: '.$esc($study['IndependentCoveredWeeks']).' getrennte Wochen. '.$esc($study['Recommendation']).'</p>';
+                $html.='<details><summary>Vorlaufspitzen (bis zu 20 höchste)</summary>';
+                foreach ($sp['Episodes']??[] as $episode) $html.='<div>'.$esc($episode['PeakAt']).' · '.$n($episode['PeakC'],'°C').' · '.$n($episode['DurationSeconds']/60,'min').' · Soll '.$n($episode['TargetAtPeakC'],'°C').' · Speicheränderung '.$n($episode['TankChangeAroundEpisodeK'],'K').'</div>';
+                $html.='</details><details><summary>Fernwärme-Tageswerte (Gesamtstation)</summary>';
+                foreach ($en['Daily']??[] as $day) $html.='<div>'.$esc($day['Date']).($day['Partial']?' (Teilzeitraum)':'').' · '.$n($day['EnergyKWh'],'kWh').' · '.$esc($day['State']).'</div>';
+                $html.='</details>';
+            }
         }
         $html.='<p><b>Archiv-Assistent:</b> '.count($r['ArchiveChecklist']).' relevante Variablen nicht als archiviert bestätigt (siehe Gesamtanalyse).</p>';
         $issues=[];
@@ -715,7 +821,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 }
                 $html.='</div>';
             }
-            $html.='<div style="margin-top:8px;font-size:12px">Wochenplanprüfung: '.$esc($row['ScheduleAudit']['State']??'Unavailable').'</div>';
+            $html.='<div style="margin-top:8px;font-size:12px">Wochenplanprüfung: '.$esc($row['ScheduleAudit']['State']??'Unavailable').' · '.$esc($row['ScheduleAudit']['ExecutionEvidence']['Classification']??'Unbekannt').'</div>';
             $html.='<p style="font-size:13px">'.$esc($row['Note']).'</p><p style="font-size:13px;border-left:3px solid #789;padding-left:8px">'.$esc($row['ComfortRecommendation']).'</p></section>';
             }
             $html.='</div>';
