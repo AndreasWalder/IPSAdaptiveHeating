@@ -133,6 +133,20 @@ final class IPSAHProgress
         unset($r);return $rows;
     }
 
+    public static function roomComfort(array $rooms): array
+    {
+        $counts=['WithinHalfK'=>0,'AboveHalfK'=>0,'BelowHalfK'=>0,'NoProposedTarget'=>0,'UnknownOrStale'=>0,'BelowMinimum'=>0,'ConstantPlanMismatch'=>0];
+        foreach ($rooms as $r) {
+            $plan=$r['AutomaticWeeklyPlan']??[];$target=$plan['CurrentTarget']??null;$temp=$r['CurrentTemperature']??null;
+            if (($r['ScheduleAudit']['ExecutionEvidence']['Classification']??'')==='ConstantPlanDiffers') $counts['ConstantPlanMismatch']++;
+            if ($target===null) {$counts['NoProposedTarget']++;continue;}
+            if (empty($r['Fresh'])||!is_numeric($temp)) {$counts['UnknownOrStale']++;continue;}
+            $delta=$temp-$target;$counts[$delta>0.5?'AboveHalfK':($delta< -0.5?'BelowHalfK':'WithinHalfK')]++;
+            if (isset($plan['MinimumTarget'])&&$temp<$plan['MinimumTarget']) $counts['BelowMinimum']++;
+        }
+        return $counts+['Reference'=>'Aktuelles Entwurfsziel bzw. Mindestziel; keine Bodentemperaturmessung.','WriteEnabled'=>false];
+    }
+
     public static function issues(array $report): array
     {
         $out=[];
@@ -142,7 +156,8 @@ final class IPSAHProgress
         foreach ($report['Rooms'] as $r) {
             $c=$r['TargetComparison']??[];
             if (!empty($c['TemperatureBelowMinimum'])||!empty($c['RegulatorBelowMinimum'])) $add('High',$r['Room'],'MINIMUM_REVIEW','Mindestziel und bestehende Regelung prüfen; Messwertalter beachten.');
-            if (($r['ScheduleAudit']['State']??'')==='LiveScheduleStatusMismatch') $add('Medium',$r['Room'],'SCHEDULE_REVIEW','Originalwochenplan weicht vom Status ab; '.($r['ScheduleAudit']['ExecutionEvidence']['Classification']??'Ursache offen').'. Kein Nachweis manueller Eingriffe.');
+            if (($r['ScheduleAudit']['ExecutionEvidence']['Classification']??'')==='ConstantPlanDiffers') $add('Info',$r['Room'],'CONSTANT_PLAN_REVIEW','Konstanter Wochenplan und Reglerstatus unterscheiden sich. Gewünschten Modus prüfen; kein ausbleibender täglicher Schaltpunkt nachgewiesen.');
+            elseif (($r['ScheduleAudit']['State']??'')==='LiveScheduleStatusMismatch') $add('Medium',$r['Room'],'SCHEDULE_REVIEW','Originalwochenplan weicht vom Status ab; '.($r['ScheduleAudit']['ExecutionEvidence']['Classification']??'Ursache offen').'. Kein Nachweis manueller Eingriffe.');
             if (($r['TemperatureSensorCheck']['State']??'')==='ConstantValueReview') $add('Medium',$r['Room'],'CONSTANT_SENSOR','Messwert unverändert; Zuordnung prüfen.');
             if (($r['Heating']??'')!=='Beobachtung'&&empty($r['Fresh'])) $add('High',$r['Room'],'LIVE_DATA_REVIEW','Aktuelle Messwerte nicht vollständig oder nicht frisch.');
         }
