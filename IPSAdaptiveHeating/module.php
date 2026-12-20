@@ -11,6 +11,7 @@ require_once __DIR__.'/../libs/Progress.php';
 require_once __DIR__.'/../libs/PlantContext.php';
 require_once __DIR__.'/../libs/PlantDiagnostics.php';
 require_once __DIR__.'/../libs/PlantSignals.php';
+require_once __DIR__.'/../libs/PlantSchema.php';
 require_once __DIR__.'/../libs/Environment.php';
 require_once __DIR__.'/../libs/LongDiagnostics.php';
 
@@ -25,6 +26,10 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         $this->RegisterPropertyBoolean('DisableReturnSensor',false);
         $this->RegisterPropertyBoolean('Monitor',false);
         $this->RegisterPropertyBoolean('AutoAnalysis',false);
+        $this->RegisterPropertyBoolean('PlantSchemaEnabled',true);
+        $this->RegisterPropertyInteger('PlantSchemaInterval',30);
+        $this->RegisterPropertyString('PlantSchemaOverrides','[]');
+        foreach (IPSAHPlantSchema::PUMPS as $pump) $this->RegisterPropertyString('PlantSchemaDirection'.strtoupper($pump),'CW');
         $this->RegisterPropertyString('RoomProfiles','[]');
         $this->RegisterPropertyString('SchedulePoints','[]');
         $this->RegisterAttributeString('LearningSnapshots','{}');
@@ -35,6 +40,8 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         $this->RegisterAttributeString('PlantEnergyCache','{}');
         $this->RegisterVariableString('Status','Status',[],10);
         $this->RegisterVariableString('Dashboard','Heizungsübersicht',['PRESENTATION'=>VARIABLE_PRESENTATION_WEB_CONTENT,'HTML_TYPE'=>0,'PADDING'=>false],15);
+        $this->RegisterVariableString('PlantSchema','Anlagenschema – Live',['PRESENTATION'=>VARIABLE_PRESENTATION_WEB_CONTENT,'HTML_TYPE'=>0,'PADDING'=>false],16);
+        $this->RegisterVariableString('PlantSchemaData','Anlagenschema – Messquellen (JSON)',[],17);
         $this->RegisterVariableString('Rooms','Raumzuordnung (JSON)',[],20);
         $this->RegisterVariableString('Analysis','7-Tage-Analyse (JSON)',[],30);
         $this->RegisterVariableString('SchedulePreview','Wochenplanvorschau (JSON)',[],40);
@@ -42,6 +49,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         $this->RegisterVariableString('WeeklyRecommendation','Automatischer Wochenplan (Entwurf JSON)',[],45);
         $this->RegisterTimer('MonitorTimer',0,'IPSAH_Scan($_IPS["TARGET"]);');
         $this->RegisterTimer('AnalysisTimer',0,'IPSAH_Analyze($_IPS["TARGET"]);');
+        $this->RegisterTimer('PlantSchemaTimer',0,'IPSAH_RefreshPlantSchema($_IPS["TARGET"]);');
     }
     public function GetConfigurationForm(): string
     {
@@ -51,9 +59,12 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             $weekly=IPSAHWeeklyDraft::build($profiles,$this->now());
             $analysis=json_decode($this->GetValue('Analysis'),true)?:[];
             $values=IPSAHProgress::formRows($weekly,$analysis);
+            $schema=json_decode($this->GetValue('PlantSchemaData'),true)?:[];
+            $values['PlantSchemaSourceTable']=IPSAHPlantSchema::formRows($schema);
             foreach ($form['actions'] as &$item) {
                 if (isset($values[$item['name']??''])) $item['values']=$values[$item['name']];
                 if (($item['name']??'')==='DiagnosticArchiveAt') $item['caption']='Archivstand der Tabellen: '.($analysis['At']??'Noch keine Analyse – Aktualisieren anklicken');
+                if (($item['name']??'')==='PlantSchemaAt') $item['caption']='Anlagenschema: '.($schema['At']??'Noch keine Momentaufnahme').' · '.($schema['ValidSignals']??0).'/'.count(IPSAHPlantSchema::specs()).' verfügbare Signale';
             }
             unset($item);
         } catch(Throwable $e) {
@@ -67,6 +78,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         parent::ApplyChanges();
         $this->SetTimerInterval('MonitorTimer',0);
         $this->SetTimerInterval('AnalysisTimer',0);
+        $this->SetTimerInterval('PlantSchemaTimer',0);
         try {
             [$p,$s]=$this->config();
             $this->root();
@@ -75,6 +87,136 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             $this->SetValue('Status','Analysemodus – keine KNX-Schreibzugriffe');
             $this->Preview();
         } catch(Throwable $e) { $this->SetValue('Status',$e->getMessage()); }
+        // The small live diagram is independent of the room analysis and its archives.
+        // Errors in its optional sources must never modify the regular analysis status.
+        if ($this->ReadPropertyBoolean('PlantSchemaEnabled')&&$this->schemaInstallation()) {
+            $this->SetTimerInterval('PlantSchemaTimer',$this->schemaInterval()*1000);
+        }
+        $this->RefreshPlantSchema();
+    }
+
+    private function schemaInterval(): int
+    {
+        return max(15,min(60,$this->ReadPropertyInteger('PlantSchemaInterval')));
+    }
+
+    private function schemaInstallation(): array
+    {
+        $root=$this->ReadPropertyInteger('RootID');
+        $schema=IPSAHPlantSchema::installation($root);
+        try {
+            if (!$schema||!IPS_ObjectExists($root)||IPS_GetName($root)!==($schema['RootName']??null)
+                ||IPS_GetParent($root)!==($schema['RootParentID']??null)
+                ||IPSAdaptiveHeatingData::isInSubtree($root,$this->InstanceID)) return [];
+        } catch(Throwable $e) { return []; }
+        return $schema;
+    }
+
+    /** Same existing Modbus address instances, no creation/configuration/commands. */
+    private function schemaModbus(int $gateway): array
+    {
+        $candidates=[];
+        try {
+            if ($gateway<=1||!IPS_InstanceExists($gateway)) return [];
+            foreach (IPS_GetInstanceListByModuleID(IPSAHPlantSignals::MODBUS) as $iid) {
+                try {
+                    $instance=IPS_GetInstance($iid);
+                    if (($instance['ConnectionID']??0)!==$gateway) continue;
+                    $cfg=json_decode(IPS_GetConfiguration($iid),true);
+                    if (!is_array($cfg)) continue;
+                    $ids=[];$preferred=[];
+                    foreach (IPS_GetChildrenIDs($iid) as $id) {
+                        if (!IPS_VariableExists($id)||IPSAdaptiveHeatingData::isInSubtree($id,$this->InstanceID)
+                            ||!in_array(IPS_GetVariable($id)['VariableType'],[1,2],true)) continue;
+                        $ids[]=$id;
+                        if ((IPS_GetObject($id)['ObjectIdent']??'')==='Value') $preferred[]=$id;
+                    }
+                    $id=count($preferred)===1?$preferred[0]:(count($ids)===1?$ids[0]:0);
+                    $candidates[]=['Gateway'=>$gateway,'Active'=>($instance['InstanceStatus']??0)===102,'Config'=>$cfg,'ID'=>$id];
+                } catch(Throwable $e) { /* Optional data source. */ }
+            }
+        } catch(Throwable $e) { /* Gateway not available. */ }
+        return IPSAHPlantSchema::resolveModbus($candidates,$gateway);
+    }
+
+    private function schemaRead(string $key,array $source,int $now): array
+    {
+        $id=(int)($source['ID']??0);
+        $raw=null;$updated=null;
+        if (($source['State']??'')==='Matched') {
+            try {
+                if ($id<=1||$id===24303||!IPS_VariableExists($id)||IPSAdaptiveHeatingData::isInSubtree($id,$this->InstanceID)) $source['State']='MissingVariable';
+                else {
+                    $parent=IPS_GetParent($id);
+                    if (IPS_InstanceExists($parent)&&IPS_GetInstance($parent)['InstanceStatus']!==102) $source['State']='SourceInactive';
+                    else {
+                        $meta=IPS_GetVariable($id);
+                        $raw=GetValue($id);$updated=(int)($meta['VariableUpdated']??0);
+                    }
+                }
+            } catch(Throwable $e) { $source['State']='ReadError'; }
+        }
+        return IPSAHPlantSchema::reading($key,$source,$raw,$updated,$now);
+    }
+
+    public function RefreshPlantSchema(): void
+    {
+        $lock='IPSAH_SCHEMA_'.$this->InstanceID;
+        if (!IPS_SemaphoreEnter($lock,0)) return;
+        try {
+            if (!$this->ReadPropertyBoolean('PlantSchemaEnabled')) throw new RuntimeException('Live-Anlagenschema deaktiviert.');
+            $schema=$this->schemaInstallation();
+            if (!$schema) throw new RuntimeException('Anlagenschema: bekannte Anlagenzuordnung nicht gefunden (Heizungszweig prüfen).');
+            $now=time();$interval=$this->schemaInterval();
+            $overrides=IPSAHPlantSchema::overrides($this->ReadPropertyString('PlantSchemaOverrides'));
+            $gateway=(int)($schema['GatewayID']??0);
+            $auto=$this->schemaModbus($gateway);
+            $solar=(int)($schema['SolarRootID']??0);$solarConfirmed=false;
+            try { $solarConfirmed=$solar>1&&IPS_ObjectExists($solar)&&IPS_GetName($solar)===($schema['SolarRootName']??null); }
+            catch(Throwable $e) { /* Solar sources remain unknown. */ }
+            $signals=[];
+            foreach (IPSAHPlantSchema::specs() as $key=>$spec) {
+                if (array_key_exists($key,$overrides)) {
+                    $id=$overrides[$key];
+                    $signals[$key]=$this->schemaRead($key,['ID'=>$id,'Kind'=>'Manual','State'=>$id>0?'Matched':'Disabled'], $now);
+                    continue;
+                }
+                $default=$schema['Sources'][$key]??null;
+                if (is_array($default)) {
+                    $source=['ID'=>(int)$default['ID'],'Multiplier'=>1.0,'Kind'=>'Installation','State'=>'IdentityReview'];
+                    try {
+                        $id=$source['ID'];
+                        if (IPS_VariableExists($id)&&IPS_GetParent($id)===(int)$default['ParentID']&&IPS_GetName($id)===$default['Name']
+                            &&(empty($default['Solar'])||($solarConfirmed&&IPSAdaptiveHeatingData::isInSubtree($id,$solar)))) $source['State']='Matched';
+                    } catch(Throwable $e) { /* Do not trust an ID alone. */ }
+                    $signals[$key]=$this->schemaRead($key,$source,$now);
+                    // KNX feedback may be event-driven. Use fresh P2 Modbus output
+                    // if available as a fallback, never the KNX pump request.
+                    if ($key==='p2'&&empty($signals[$key]['Fresh'])&&isset($auto[$key])) {
+                        $fallback=$this->schemaRead($key,$auto[$key],$now);
+                        if (!empty($fallback['Fresh'])) $signals[$key]=$fallback;
+                    }
+                } else $signals[$key]=$this->schemaRead($key,$auto[$key]??[], $now);
+            }
+            // Refuse ambiguous source reuse (including manual override vs default).
+            $byID=[];
+            foreach ($signals as $key=>$s) if (!empty($s['Fresh'])) $byID[$s['ID']][]=$key;
+            foreach ($byID as $keys) if (count($keys)>1) foreach ($keys as $key) {
+                $signals[$key]['Value']=null;$signals[$key]['Fresh']=false;$signals[$key]['State']='DuplicateSource';
+            }
+            $directions=[];
+            foreach (IPSAHPlantSchema::PUMPS as $pump) $directions[$pump]=$this->ReadPropertyString('PlantSchemaDirection'.strtoupper($pump));
+            $state=IPSAHPlantSchema::state($signals,$directions,$interval,$now);
+            $html=IPSAHPlantSchema::render($state);
+            // Only own presentation and diagnostics variables are written.
+            $this->SetValue('PlantSchema',$html);
+            unset($state['Tokens']);
+            $this->SetValue('PlantSchemaData',$this->json($state));
+        } catch(Throwable $e) {
+            // Replace previous animated values even after errors, never retain a fake active display.
+            $this->SetValue('PlantSchema','<div style="font-family:system-ui;padding:16px">'.htmlspecialchars($e->getMessage(),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8').'</div>');
+            $this->SetValue('PlantSchemaData',$this->json(['At'=>date(DATE_ATOM),'State'=>'Unavailable','Detail'=>$e->getMessage(),'WriteEnabled'=>false]));
+        } finally { IPS_SemaphoreLeave($lock); }
     }
     private function root(): int
     {
@@ -712,6 +854,11 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 'RoomsWithHumidity'=>count(array_filter($rows,static fn($r)=>$r['Humidity']['State']==='HumidityAvailable'))];
             $report['StableModelPreference']=$history?IPSAHEnvironment::stableModels($report['LearningProgress'],$report):($previous['StableModelPreference']??[]);
             $report['RoomComfortSummary']=IPSAHProgress::roomComfort($rows);
+            // Separate live snapshot: no feedback into heating decisions, archives,
+            // learning signatures, room states or the existing optimization results.
+            if ($history&&$this->ReadPropertyBoolean('PlantSchemaEnabled')) $this->RefreshPlantSchema();
+            $schemaSnapshot=json_decode($this->GetValue('PlantSchemaData'),true)?:[];
+            $report['PlantVisualization']=IPSAHPlantSchema::export($schemaSnapshot,time());
             $report['PrioritizedIssues']=IPSAHProgress::issues($report);
             $extended=$report['Danfoss']['ExtendedAnalysis']??[];
             $report['CentralControlSummary']=['FlowTracking'=>$report['Danfoss']['FloorCircuit']['ArchiveTracking']??[],'AboveLimitEpisodes'=>($extended['FlowEpisodes']['State']??'')==='Observed'?$extended['FlowEpisodes']['EpisodeCount']:null,

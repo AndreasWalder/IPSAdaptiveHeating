@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.21 · Danfoss-Vorlaufspitzen, Fernwärmeverbrauch, Heizkurvenstudie und Wochenplandiagnose. Keine KNX-Ansteuerung."
+      "caption": "V0.23 · Animiertes Live-Anlagenschema, Danfoss-/Solar-Werte, Vorlauf- und Wochenplandiagnose. Keine KNX-/Modbus-Ansteuerung."
     },
     {
       "type": "SelectObject",
@@ -18,6 +18,299 @@
       "type": "CheckBox",
       "name": "AutoAnalysis",
       "caption": "Archiv-Analyse alle 30 Minuten"
+    },
+    {
+      "type": "ExpansionPanel",
+      "caption": "Live-Anlagenschema (Fernwärme und Solarthermie)",
+      "items": [
+        {
+          "type": "CheckBox",
+          "name": "PlantSchemaEnabled",
+          "caption": "Live-Anlagenschema automatisch aktualisieren"
+        },
+        {
+          "type": "NumberSpinner",
+          "name": "PlantSchemaInterval",
+          "caption": "Aktualisierungsintervall (Sekunden, 15–60)",
+          "minimum": 15,
+          "maximum": 60,
+          "digits": 0
+        },
+        {
+          "type": "Label",
+          "caption": "Die zwei getrennten Speicher und vorhandene UVR610-/Danfoss-Quellen werden für die bekannte Anlage automatisch zugeordnet. Fehlende Register werden nicht angelegt. Weiße Punkte = gemessen; gelbe Punkte = erwartet. Drehzahl und Drehrichtung sind symbolisch."
+        },
+        {
+          "type": "List",
+          "name": "PlantSchemaOverrides",
+          "caption": "Optionale Quellen überschreiben (Werte bereits in °C, kW, l/h, kWh, %, Bool/0/1; ID 0 = deaktivieren)",
+          "rowCount": 7,
+          "add": true,
+          "delete": true,
+          "columns": [
+            {
+              "name": "Signal",
+              "caption": "Signal",
+              "width": "260px",
+              "save": true,
+              "edit": {
+                "type": "Select",
+                "options": [
+                  {
+                    "caption": "S1 Außen",
+                    "value": "outside"
+                  },
+                  {
+                    "caption": "S3 Führungsvorlauf",
+                    "value": "s3"
+                  },
+                  {
+                    "caption": "S4 FBH Vorlauf",
+                    "value": "s4"
+                  },
+                  {
+                    "caption": "S4 FBH Soll",
+                    "value": "s4_target"
+                  },
+                  {
+                    "caption": "S5 Rücklauf (nicht FBH)",
+                    "value": "s5"
+                  },
+                  {
+                    "caption": "S10 Warmwasser",
+                    "value": "ww"
+                  },
+                  {
+                    "caption": "Fernwärme Zählerstand",
+                    "value": "energy"
+                  },
+                  {
+                    "caption": "Fernwärme Primär-Vorlauf",
+                    "value": "primary_vl"
+                  },
+                  {
+                    "caption": "Fernwärme Primär-Rücklauf",
+                    "value": "primary_rl"
+                  },
+                  {
+                    "caption": "Fernwärme Durchfluss",
+                    "value": "primary_flow"
+                  },
+                  {
+                    "caption": "Fernwärme Leistung",
+                    "value": "primary_power"
+                  },
+                  {
+                    "caption": "M-Bus Zählerstatus",
+                    "value": "meter_status"
+                  },
+                  {
+                    "caption": "M1 Position geschätzt",
+                    "value": "m1_position"
+                  },
+                  {
+                    "caption": "M2 Position geschätzt",
+                    "value": "m2_position"
+                  },
+                  {
+                    "caption": "Kollektor Dach Ost",
+                    "value": "east_temp"
+                  },
+                  {
+                    "caption": "Kollektor Dach West",
+                    "value": "west_temp"
+                  },
+                  {
+                    "caption": "Kollektor Balkon",
+                    "value": "balcony_temp"
+                  },
+                  {
+                    "caption": "Solar Speicher oben",
+                    "value": "store_top"
+                  },
+                  {
+                    "caption": "Solar Speicher Mitte",
+                    "value": "store_mid"
+                  },
+                  {
+                    "caption": "Solar Speicher unten",
+                    "value": "store_bottom"
+                  },
+                  {
+                    "caption": "Solar Durchfluss gesamt",
+                    "value": "solar_flow"
+                  },
+                  {
+                    "caption": "Solar Vorlauf",
+                    "value": "solar_vl"
+                  },
+                  {
+                    "caption": "Solar Rücklauf",
+                    "value": "solar_rl"
+                  },
+                  {
+                    "caption": "Solar Balkon VL",
+                    "value": "bk_vl"
+                  },
+                  {
+                    "caption": "Solar Balkon RL",
+                    "value": "bk_rl"
+                  },
+                  {
+                    "caption": "Solar Dach VL",
+                    "value": "dg_vl"
+                  },
+                  {
+                    "caption": "Solar Dach RL",
+                    "value": "dg_rl"
+                  },
+                  {
+                    "caption": "Solar Leistung",
+                    "value": "solar_power"
+                  },
+                  {
+                    "caption": "P1 Hauptumwälzpumpe",
+                    "value": "p1"
+                  },
+                  {
+                    "caption": "P2 FBH Pumpe",
+                    "value": "p2"
+                  },
+                  {
+                    "caption": "P5 Warmwasserladepumpe",
+                    "value": "p5"
+                  },
+                  {
+                    "caption": "P8 Trinkwasserzirkulationspumpe",
+                    "value": "p8"
+                  },
+                  {
+                    "caption": "A1 Solarpumpe Balkon",
+                    "value": "a1"
+                  },
+                  {
+                    "caption": "A2 Solarpumpe Dach",
+                    "value": "a2"
+                  },
+                  {
+                    "caption": "A3 Ventil Ost",
+                    "value": "v3"
+                  },
+                  {
+                    "caption": "A4 Ventil West",
+                    "value": "v4"
+                  }
+                ]
+              },
+              "add": "p8"
+            },
+            {
+              "name": "VariableID",
+              "caption": "Variable",
+              "width": "260px",
+              "save": true,
+              "edit": {
+                "type": "SelectVariable"
+              },
+              "add": 0
+            }
+          ]
+        },
+        {
+          "type": "Label",
+          "caption": "Symbolische Pumpendrehrichtung. Nur die Anzeige wird geändert, kein Pumpenbefehl."
+        },
+        {
+          "type": "Select",
+          "name": "PlantSchemaDirectionP1",
+          "caption": "P1 Hauptumwälzpumpe",
+          "options": [
+            {
+              "caption": "Im Uhrzeigersinn ↻",
+              "value": "CW"
+            },
+            {
+              "caption": "Gegen Uhrzeigersinn ↺",
+              "value": "CCW"
+            }
+          ]
+        },
+        {
+          "type": "Select",
+          "name": "PlantSchemaDirectionP2",
+          "caption": "P2 Fußbodenheizungspumpe",
+          "options": [
+            {
+              "caption": "Im Uhrzeigersinn ↻",
+              "value": "CW"
+            },
+            {
+              "caption": "Gegen Uhrzeigersinn ↺",
+              "value": "CCW"
+            }
+          ]
+        },
+        {
+          "type": "Select",
+          "name": "PlantSchemaDirectionP5",
+          "caption": "P5 Warmwasserladepumpe",
+          "options": [
+            {
+              "caption": "Im Uhrzeigersinn ↻",
+              "value": "CW"
+            },
+            {
+              "caption": "Gegen Uhrzeigersinn ↺",
+              "value": "CCW"
+            }
+          ]
+        },
+        {
+          "type": "Select",
+          "name": "PlantSchemaDirectionP8",
+          "caption": "P8 Zirkulationspumpe",
+          "options": [
+            {
+              "caption": "Im Uhrzeigersinn ↻",
+              "value": "CW"
+            },
+            {
+              "caption": "Gegen Uhrzeigersinn ↺",
+              "value": "CCW"
+            }
+          ]
+        },
+        {
+          "type": "Select",
+          "name": "PlantSchemaDirectionA1",
+          "caption": "A1 Solar Balkon",
+          "options": [
+            {
+              "caption": "Im Uhrzeigersinn ↻",
+              "value": "CW"
+            },
+            {
+              "caption": "Gegen Uhrzeigersinn ↺",
+              "value": "CCW"
+            }
+          ]
+        },
+        {
+          "type": "Select",
+          "name": "PlantSchemaDirectionA2",
+          "caption": "A2 Solar Dach",
+          "options": [
+            {
+              "caption": "Im Uhrzeigersinn ↻",
+              "value": "CW"
+            },
+            {
+              "caption": "Gegen Uhrzeigersinn ↺",
+              "value": "CCW"
+            }
+          ]
+        }
+      ]
     },
     {
       "type": "SelectObject",
@@ -417,6 +710,64 @@
     }
   ],
   "actions": [
+    {
+      "type": "Button",
+      "caption": "Anlagenschema jetzt aktualisieren",
+      "onClick": "IPSAH_RefreshPlantSchema($id);"
+    },
+    {
+      "type": "Label",
+      "name": "PlantSchemaAt",
+      "caption": "Anlagenschema: noch keine Momentaufnahme"
+    },
+    {
+      "type": "List",
+      "name": "PlantSchemaSourceTable",
+      "caption": "Live-Anlagenschema – Messquellen (Stand beim Öffnen, nur lesend)",
+      "rowCount": 7,
+      "add": false,
+      "delete": false,
+      "loadValuesFromConfiguration": false,
+      "columns": [
+        {
+          "name": "Signal",
+          "caption": "Signal",
+          "width": "230px",
+          "save": false
+        },
+        {
+          "name": "ID",
+          "caption": "ID",
+          "width": "70px",
+          "save": false
+        },
+        {
+          "name": "Value",
+          "caption": "Messwert",
+          "width": "110px",
+          "save": false
+        },
+        {
+          "name": "State",
+          "caption": "Zustand",
+          "width": "145px",
+          "save": false
+        },
+        {
+          "name": "Kind",
+          "caption": "Quelle",
+          "width": "105px",
+          "save": false
+        },
+        {
+          "name": "Updated",
+          "caption": "Letzte Meldung",
+          "width": "135px",
+          "save": false
+        }
+      ],
+      "values": []
+    },
     {
       "type": "Button",
       "caption": "Alles aktualisieren und Gesamtanalyse (JSON) herunterladen",

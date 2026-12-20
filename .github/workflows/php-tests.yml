@@ -1,0 +1,30 @@
+name: PHP regression tests
+
+on:
+  push:
+    branches:
+      - main
+      - 'validation/**'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: PHP syntax check
+        run: |
+          php --version
+          find IPSAdaptiveHeating libs tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Standalone analysis and schema regression tests
+        run: |
+          set -e
+          for test in tests/*.php; do
+            echo "=== $test ==="
+            php "$test"
+          done

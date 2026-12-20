@@ -1,0 +1,61 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/../libs/PlantSchema.php';
+function schemaCheck(bool $ok,string $why): void {if (!$ok) throw new RuntimeException($why);}
+$now=1797795600;
+$sample=static fn(string $key,$v,int $age=0,array $cfg=[])=>IPSAHPlantSchema::reading($key,$cfg+['ID'=>100,'State'=>'Matched','Kind'=>'Manual'],$v,$now-$age,$now);
+$state=static fn(array $signals,array $dirs=[])=>IPSAHPlantSchema::state($signals,$dirs,30,$now);
+$anim=static fn(array $signals,array $dirs=[])=>$state($signals,$dirs)['Animation'];
+
+$x=$state([]);
+schemaCheck($x['SeparateStores']&&!$x['WriteEnabled']&&!$x['RotationMeasured'],'known separated layout / read-only');
+schemaCheck($x['ValidSignals']===0&&$x['Animation']['p1']==='unknown cw'&&$x['Animation']['pri_flow']==='','missing data != flowing');
+$signals=['p1'=>$sample('p1',true),'p2'=>$sample('p2',1),'p5'=>$sample('p5',false),'p8'=>$sample('p8',true),
+    'primary_flow'=>$sample('primary_flow',0),'a1'=>$sample('a1',true),'a2'=>$sample('a2',true),
+    'solar_flow'=>$sample('solar_flow',0),'v3'=>$sample('v3',true),'v4'=>$sample('v4',false)];
+$a=$anim($signals,['p2'=>'CCW','a1'=>'CCW']);
+schemaCheck($a['p2']==='running ccw'&&$a['p5']==='stopped cw'&&$a['a1']==='running ccw','independent spin directions');
+schemaCheck($a['pri_flow']===''&&$a['fbh_flow']==='expected'&&$a['sec_flow']==='expected','0 primary flow does not falsify expected secondary circulation');
+schemaCheck($a['solar_common']===''&&$a['bal_flow']===''&&$a['east_flow']===''&&$a['roof_flow']===''&&$a['west_flow']==='','measured solar zero suppresses flow animation even with ON output');
+$signals['solar_flow']=$sample('solar_flow',240);
+$signals['primary_flow']=$sample('primary_flow',0.1);
+$a=$anim($signals);
+schemaCheck($a['solar_common']==='measured'&&$a['pri_flow']==='measured','measured positive total only');
+schemaCheck($a['east_flow']==='expected'&&$a['west_flow']===''&&$a['bal_flow']==='expected'&&$a['roof_flow']==='expected','only eligible branch expected');
+unset($signals['solar_flow'],$signals['v3']);
+$a=$anim($signals);
+schemaCheck($a['solar_common']==='expected'&&$a['east_flow']===''&&$a['roof_flow']==='','missing measured flow / ambiguous roof valve');
+$signals['meter_status']=$sample('meter_status',2);
+$x=$state($signals);
+schemaCheck($x['Animation']['pri_flow']===''&&$x['Signals']['primary_flow']['State']==='MeterStatusReview','bad meter status invalidates measured animation');
+schemaCheck($sample('s4',999)['State']==='InvalidValue'&&$sample('s4',true)['State']==='InvalidValue'&&$sample('p1',0.5)['State']==='InvalidValue','invalid readings rejected');
+schemaCheck($sample('a2',true,301)['State']==='Stale'&&$sample('p2',true,86401)['State']==='Stale'&&$sample('s3',35,-1)['State']==='Stale','stale/future data');
+schemaCheck($sample('p2',true,86399)['Fresh'],'event driven P2 remains known within defined horizon');
+
+$c=static fn(int $address,int $id,int $type,float $factor,int $gateway=27526,int $write=0,int $fc=4,int $byteOrder=0,bool $active=true)=>[
+    'Gateway'=>$gateway,'Active'=>$active,'ID'=>$id,'Config'=>['ReadAddress'=>$address,'ReadFunctionCode'=>$fc,'WriteFunctionCode'=>$write,'ByteOrder'=>$byteOrder,'DataType'=>$type,'Factor'=>$factor]];
+$r=IPSAHPlantSchema::resolveModbus([$c(6007,101,3,0.0),$c(6009,102,3,0.1),$c(4005,103,4,0.0),$c(4009,104,5,0.01),$c(3995,105,5,0.01),$c(6005,106,5,0.01,12345)],27526);
+schemaCheck(IPSAHPlantSchema::reading('primary_flow',$r['primary_flow'],3030,$now,$now)['Value']===303.0,'meter raw / 10');
+schemaCheck(IPSAHPlantSchema::reading('primary_power',$r['primary_power'],18.3,$now,$now)['Value']===18.3,'already scaled value');
+schemaCheck($r['p1']['State']==='Matched'&&$r['p5']['State']==='ConfigurationReview'&&$r['primary_vl']['State']==='MissingSource','wrong scaling/gateway excluded');
+schemaCheck(IPSAHPlantSchema::resolveModbus([$c(6007,101,3,0.1),$c(6007,102,3,0.1)],27526)['primary_flow']['State']==='AmbiguousSource','duplicate register refused');
+schemaCheck(IPSAHPlantSchema::resolveModbus([$c(6007,101,5,0.1)],27526)['primary_flow']['State']==='ConfigurationReview','wrong datatype refused');
+schemaCheck(IPSAHPlantSchema::resolveModbus([$c(4005,103,4,0.0,27526,6)],27526)['p1']['State']==='ConfigurationReview','writable register not taken automatically');
+schemaCheck(IPSAHPlantSchema::resolveModbus([$c(4005,103,4,0.0,27526,0,4,1)],27526)['p1']['State']==='ConfigurationReview','byte order rejected');
+schemaCheck(IPSAHPlantSchema::resolveModbus([$c(4005,103,4,0.0,27526,0,3)],27526)['p1']['State']==='ConfigurationReview','FC03 not assumed FC04');
+schemaCheck(IPSAHPlantSchema::resolveModbus([$c(4005,103,4,0.0,27526,0,4,0,false)],27526)['p1']['State']==='ConfigurationReview','inactive instance');
+schemaCheck(IPSAHPlantSchema::overrides('[{"Signal":"p8","VariableID":12345},{"Signal":"p1","VariableID":0}]')===['p8'=>12345,'p1'=>0],'explicit mapping/disable');
+foreach (['[{"Signal":"s4","VariableID":24303}]','[{"Signal":"p8","VariableID":123},{"Signal":"p8","VariableID":456}]','[{"Signal":"p8","VariableID":123},{"Signal":"p1","VariableID":123}]','[{"Signal":"unknown","VariableID":123}]','{}','[{"Signal":"p8","VariableID":"123"}]'] as $bad) {
+    $rejected=false;try {IPSAHPlantSchema::overrides($bad);} catch(Throwable $e) {$rejected=true;}
+    schemaCheck($rejected,'bad mappings rejected: '.$bad);
+}
+$x=$state(['p1'=>$sample('p1',true),'p2'=>$sample('p2',true),'p5'=>$sample('p5',false),'solar_flow'=>$sample('solar_flow',12),'a1'=>$sample('a1',true)],['p2'=>'CCW']);
+$html=IPSAHPlantSchema::render($x);
+schemaCheck(!preg_match('/\{\{[a-z0-9_]+\}\}/i',$html)&&!str_contains($html,'<script'),'template complete / no script injection');
+schemaCheck(str_contains($html,'data-class="p2" class="running ccw"')&&str_contains($html,'class="rotation-arrow arrow-ccw"')&&str_contains($html,'animation-direction:reverse'),'reverse rotor and curved arrow in markup');
+schemaCheck(str_contains($html,'data-class="solar_common" class="measured"')&&str_contains($html,'stroke-dashoffset:-18'),'real moving dots along paths');
+schemaCheck(str_contains($html,'Eigener Warmwasserspeicher')&&str_contains($html,'Eigener Solarspeicher'),'both stores visible');
+schemaCheck(count(IPSAHPlantSchema::formRows($x))===count(IPSAHPlantSchema::specs()),'every mapped/missing source shown');
+schemaCheck(IPSAHPlantSchema::export($x,$now)['State']==='LiveSnapshot'&&IPSAHPlantSchema::export($x,$now+121)['State']==='Unavailable','separate timestamp / stale export');
+schemaCheck(IPSAHPlantSchema::installation(99999)===[]&&IPSAHPlantSchema::installation(22841)['SeparateStores'],'site layout scoped');
+echo "OK: live schema sources, measured/expected/zero flow, six directions, unknown states, two stores, safe rendering and compact export\n";

@@ -1,0 +1,75 @@
+<?php
+declare(strict_types=1);
+/** Minimal mocked Symcon SDK, no KNX / Modbus devices or live installation. */
+define('VARIABLE_PRESENTATION_WEB_CONTENT','html');
+class IPSModuleStrict
+{
+    public int $InstanceID=99998;
+    public array $properties=[],$values=[],$timers=[],$presentations=[],$writes=[];
+    public function Create(): void {}
+    public function ApplyChanges(): void {}
+    public function RegisterPropertyInteger($n,$v): void {$this->properties[$n]=$v;}
+    public function RegisterPropertyBoolean($n,$v): void {$this->properties[$n]=$v;}
+    public function RegisterPropertyString($n,$v): void {$this->properties[$n]=$v;}
+    public function RegisterAttributeString($n,$v): void {}
+    public function RegisterVariableString($n,$label,$presentation,$pos): void {$this->values[$n]='';$this->presentations[$n]=$presentation;}
+    public function RegisterTimer($n,$v,$script): void {$this->timers[$n]=['Interval'=>$v,'Script'=>$script];}
+    public function SetTimerInterval($n,$v): void {$this->timers[$n]['Interval']=$v;}
+    public function ReadPropertyInteger($n): int {return $this->properties[$n];}
+    public function ReadPropertyBoolean($n): bool {return $this->properties[$n];}
+    public function ReadPropertyString($n): string {return $this->properties[$n];}
+    public function SetValue($n,$v): void {if (!array_key_exists($n,$this->values)) throw new RuntimeException('Unexpected write '.$n);$this->values[$n]=$v;$this->writes[]=$n;}
+    public function GetValue($n): string {return $this->values[$n];}
+}
+require_once __DIR__.'/../IPSAdaptiveHeating/module.php';
+function schemaModuleCheck(bool $ok,string $why): void {if (!$ok) throw new RuntimeException($why);}
+$schema=IPSAHPlantSchema::installation(22841);
+$objects=[22841=>['ParentID'=>17179,'ObjectName'=>'Heizung'],17179=>['ParentID'=>0,'ObjectName'=>'Settings'],30381=>['ParentID'=>17179,'ObjectName'=>'Solar Anlage'],27526=>['ParentID'=>0,'ObjectName'=>'Gateway'],99998=>['ParentID'=>0,'ObjectName'=>'Module']];
+$vars=[];$instances=[27526=>['InstanceStatus'=>102,'ConnectionID'=>0]];$time=time();
+foreach ($schema['Sources'] as $key=>$s) {
+    $p=$s['ParentID']; $id=$s['ID'];
+    $objects[$p]=['ParentID'=>$s['Solar']?30381:17179,'ObjectName'=>'Instance'];
+    $objects[$id]=['ParentID'=>$p,'ObjectName'=>$s['Name']];
+    $instances[$p]=['InstanceStatus'=>102,'ConnectionID'=>0];
+    $binary=IPSAHPlantSchema::specs()[$key][5];
+    $vars[$id]=['VariableType'=>$binary?0:2,'VariableUpdated'=>$time,'Value'=>$binary?false:21.5];
+}
+$vars[51099]['Value']=true;$vars[38944]['Value']=true;$vars[42059]['Value']=0;
+function IPS_ObjectExists(int $id): bool {return isset($GLOBALS['objects'][$id]);}
+function IPS_GetParent(int $id): int {return $GLOBALS['objects'][$id]['ParentID'];}
+function IPS_GetName(int $id): string {return $GLOBALS['objects'][$id]['ObjectName'];}
+function IPS_VariableExists(int $id): bool {return isset($GLOBALS['vars'][$id]);}
+function IPS_InstanceExists(int $id): bool {return isset($GLOBALS['instances'][$id]);}
+function IPS_GetInstance(int $id): array {return $GLOBALS['instances'][$id];}
+function IPS_GetVariable(int $id): array {return $GLOBALS['vars'][$id];}
+function GetValue(int $id) {return $GLOBALS['vars'][$id]['Value'];}
+function IPS_GetInstanceListByModuleID(string $id): array {return [];}
+function IPS_SemaphoreEnter(string $n,int $delay): bool {return true;}
+function IPS_SemaphoreLeave(string $n): void {}
+// Deliberately fail if the new path tries any physical or other external writes.
+function RequestAction(...$args): void {throw new RuntimeException('External action forbidden');}
+function SetValue(...$args): void {throw new RuntimeException('External write forbidden');}
+function IPS_SetProperty(...$args): void {throw new RuntimeException('External configuration forbidden');}
+
+$m=new IPSAdaptiveHeating();$m->Create();$m->properties['RootID']=22841;
+$m->properties['PlantSchemaDirectionA1']='CCW';
+$m->ApplyChanges();
+$x=json_decode($m->values['PlantSchemaData'],true,512,JSON_THROW_ON_ERROR);
+schemaModuleCheck($m->timers['PlantSchemaTimer']['Interval']===30000,'timer configured independently');
+schemaModuleCheck($m->timers['MonitorTimer']['Interval']===0&&$m->timers['AnalysisTimer']['Interval']===0,'existing timers unchanged');
+schemaModuleCheck($m->presentations['PlantSchema']['PRESENTATION']===VARIABLE_PRESENTATION_WEB_CONTENT,'real webcontent status variable');
+schemaModuleCheck($x['Signals']['s4']['ID']===46944&&$x['Signals']['a1']['ID']===38944&&$x['Signals']['s4']['Fresh'],'known install identity verified');
+schemaModuleCheck($x['Animation']['a1']==='running ccw'&&$x['Animation']['bal_flow']===''&&$x['Animation']['p2']==='running cw','symbolic reverse pump and measured zero behavior');
+schemaModuleCheck($x['Signals']['p8']['State']==='MissingSource','unmapped P8 never faked');
+$m->writes=[];$objects[38944]['ObjectName']='Changed identity';$m->RefreshPlantSchema();
+$x=json_decode($m->values['PlantSchemaData'],true,512,JSON_THROW_ON_ERROR);
+schemaModuleCheck($x['Signals']['a1']['State']==='IdentityReview'&&$x['Animation']['a1']==='unknown ccw','renamed source no longer trusted');
+schemaModuleCheck(array_unique($m->writes)===['PlantSchema','PlantSchemaData'],'timer updates only own schema variables');
+$m->properties['PlantSchemaOverrides']='[{"Signal":"a1","VariableID":38944}]';$m->RefreshPlantSchema();
+$x=json_decode($m->values['PlantSchemaData'],true,512,JSON_THROW_ON_ERROR);
+schemaModuleCheck($x['Signals']['a1']['Kind']==='Manual'&&$x['Animation']['a1']==='running ccw','explicit manual override works');
+$m->properties['PlantSchemaEnabled']=false;$m->ApplyChanges();
+schemaModuleCheck($m->timers['PlantSchemaTimer']['Interval']===0&&!str_contains($m->values['PlantSchema'],'class="running'),'disable clears old animated state and timer');
+$m->properties['PlantSchemaEnabled']=true;$m->properties['RootID']=12345;$m->ApplyChanges();
+schemaModuleCheck($m->timers['PlantSchemaTimer']['Interval']===0&&!str_contains($m->values['PlantSchema'],'class="running'),'different root never auto maps');
+echo "OK: mocked module registration, timer, settings, scoped sources, reverse rotation, override and disable; no external writes\n";

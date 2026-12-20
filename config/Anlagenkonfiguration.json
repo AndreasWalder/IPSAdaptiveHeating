@@ -1172,5 +1172,171 @@
         "Role": "Fernwärme Gesamtstation Zählerstand, kein FBH-Verbrauch"
       }
     }
+  },
+  "PlantVisualization": {
+    "RootParentID": 17179,
+    "RootName": "Heizung",
+    "SolarRootID": 30381,
+    "SolarRootName": "Solar Anlage",
+    "GatewayID": 27526,
+    "SeparateStores": true,
+    "Sources": {
+      "outside": {
+        "ID": 43819,
+        "ParentID": 36984,
+        "Name": "Aussen Temperatur",
+        "Solar": false
+      },
+      "s3": {
+        "ID": 23818,
+        "ParentID": 46698,
+        "Name": "Vorlauf Temperatur",
+        "Solar": false
+      },
+      "s4": {
+        "ID": 46944,
+        "ParentID": 30236,
+        "Name": "Vorlauf Temperatur Heizung",
+        "Solar": false
+      },
+      "s4_target": {
+        "ID": 28247,
+        "ParentID": 23813,
+        "Name": "Vorlauf Temperatur Heizung Soll",
+        "Solar": false
+      },
+      "s5": {
+        "ID": 58268,
+        "ParentID": 12539,
+        "Name": "Rücklauf Temperatur",
+        "Solar": false
+      },
+      "ww": {
+        "ID": 39785,
+        "ParentID": 16508,
+        "Name": "Warmwasser",
+        "Solar": false
+      },
+      "energy": {
+        "ID": 55983,
+        "ParentID": 37036,
+        "Name": "Wert",
+        "Solar": false
+      },
+      "p2": {
+        "ID": 51099,
+        "ParentID": 35719,
+        "Name": "Pumpe Fussboden Kreis1 Status",
+        "Solar": false
+      },
+      "east_temp": {
+        "ID": 54353,
+        "ParentID": 57300,
+        "Name": "Input 1 | Kollektor Ost",
+        "Solar": true
+      },
+      "west_temp": {
+        "ID": 54626,
+        "ParentID": 57300,
+        "Name": "Input 2 | Kollektor West",
+        "Solar": true
+      },
+      "balcony_temp": {
+        "ID": 25285,
+        "ParentID": 57300,
+        "Name": "Input 3 | Kollektor Balkon",
+        "Solar": true
+      },
+      "store_top": {
+        "ID": 51345,
+        "ParentID": 57300,
+        "Name": "Input 4 | Speicher oben",
+        "Solar": true
+      },
+      "store_mid": {
+        "ID": 33936,
+        "ParentID": 57300,
+        "Name": "Input 5 | Speicher mitte",
+        "Solar": true
+      },
+      "store_bottom": {
+        "ID": 45013,
+        "ParentID": 57300,
+        "Name": "Input 6 | Speicher unten",
+        "Solar": true
+      },
+      "solar_flow": {
+        "ID": 42059,
+        "ParentID": 57300,
+        "Name": "DLBus 1 | Durchfluss Solar",
+        "Solar": true
+      },
+      "solar_vl": {
+        "ID": 26862,
+        "ParentID": 57300,
+        "Name": "DLBus 3 | Solar Vorlauf",
+        "Solar": true
+      },
+      "solar_rl": {
+        "ID": 15073,
+        "ParentID": 57300,
+        "Name": "DLBus 2 | Solar Rücklauf",
+        "Solar": true
+      },
+      "bk_vl": {
+        "ID": 30302,
+        "ParentID": 57300,
+        "Name": "DLBus 5 | Solar BK VL",
+        "Solar": true
+      },
+      "bk_rl": {
+        "ID": 59712,
+        "ParentID": 57300,
+        "Name": "DLBus 7 | Solar BK RL",
+        "Solar": true
+      },
+      "dg_vl": {
+        "ID": 16958,
+        "ParentID": 57300,
+        "Name": "DLBus 4 | Solar DG VL",
+        "Solar": true
+      },
+      "dg_rl": {
+        "ID": 33797,
+        "ParentID": 57300,
+        "Name": "DLBus 6 | Solar DG RL",
+        "Solar": true
+      },
+      "solar_power": {
+        "ID": 24945,
+        "ParentID": 12577,
+        "Name": "Leistung",
+        "Solar": true
+      },
+      "a1": {
+        "ID": 38944,
+        "ParentID": 57300,
+        "Name": "Output 1 | Pumpe Solar Balkon",
+        "Solar": true
+      },
+      "a2": {
+        "ID": 34606,
+        "ParentID": 57300,
+        "Name": "Output 2 | Pumpe Solar Dach",
+        "Solar": true
+      },
+      "v3": {
+        "ID": 23923,
+        "ParentID": 57300,
+        "Name": "Output 3 | Ventil Solar Ost",
+        "Solar": true
+      },
+      "v4": {
+        "ID": 19711,
+        "ParentID": 57300,
+        "Name": "Output 4 | Ventil Solar West",
+        "Solar": true
+      }
+    }
   }
 }
