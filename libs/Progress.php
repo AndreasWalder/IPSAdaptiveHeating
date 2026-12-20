@@ -103,7 +103,7 @@ final class IPSAHProgress
             if ($p>=0.999&&$request[$k]<=0.001) $onOff++;
             if ($p<=0.001&&$request[$k]>=0.999) $offOn++;
         }
-        foreach ($flow as $k=>$v) if (isset($return[$k])) $spread[]=$v-$return[$k];
+        if (($central['ReturnID']['UsableForAnalysis']??true)&&($central['ReturnID']['SensorCheck']['State']??'')!=='ConstantValueReview') foreach ($flow as $k=>$v) if (isset($return[$k])) $spread[]=$v-$return[$k];
         $on=$central['PumpID']['Stats']['OnHours']??null;
         $covered=$central['PumpID']['Stats']['CoverageHours']??0;
         return ['PumpContinuouslyOnObserved'=>$on!==null&&$covered>=24&&abs($on-$covered)<0.02,
@@ -148,6 +148,7 @@ final class IPSAHProgress
         }
         foreach ($report['ArchiveChecklist']??[] as $v) $add('Medium',$v['Room'],'ARCHIVE_REVIEW',$v['Role'].' ID '.$v['VariableID'].' – '.$v['State']);
         $c=$report['CentralDiagnostics']??[];
+        if (in_array($c['ReturnSensorState']??'',['InvalidReading','WrongCircuit'],true)) $add('Medium','Zentral','RETURN_SOURCE_REVIEW',$c['ReturnSensorDetail']);
         if (!empty($c['ReturnConstantReview'])) $add('High','Zentral','RETURN_REVIEW','Rücklauf unverändert; Sensorzuordnung und Messwertaktualisierung fachlich prüfen.');
         if (!empty($c['PumpContinuouslyOnObserved'])&&empty($c['PumpContinuousExpected'])) $add('Medium','Zentral','PUMP_CONTINUOUS','Pumpe im belegten Zeitraum durchgehend als aktiv gemeldet; kein Fehlernachweis.');
         if (!empty($c['PumpContinuousExpected'])&&($c['PumpLiveState']??'')==='Off') $add('Medium','Zentral','PUMP_EXPECTED_ON_REVIEW','Pumpe meldet aktuell Aus, obwohl Dauerbetrieb vorgesehen ist. Betriebszustand prüfen; kein Fehlernachweis.');

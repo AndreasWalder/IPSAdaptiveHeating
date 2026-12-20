@@ -281,6 +281,7 @@ final class IPSAHAdvancedAnalysis
             }
         }
         foreach ($central as $key=>$v) {
+            if ($key==='ReturnID'&&isset($v['UsableForAnalysis'])&&!$v['UsableForAnalysis']) continue;
             $e=$v['ArchiveLogging']??null;
             if ($e&&$e['State']!=='Enabled'&&$e['VariableID']>1) $list[$e['VariableID']]=array_merge($e,['Room'=>'Zentral','Role'=>$key]);
         }

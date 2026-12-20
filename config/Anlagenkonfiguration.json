@@ -173,10 +173,10 @@
       "Floor": "Fliesen",
       "WarmDay": true,
       "MinimumEnabled": true,
-      "Minimum": 22,
+      "Minimum": 21,
       "DayStart": "05:00",
       "DayEnd": "22:00",
-      "Comfort": 22,
+      "Comfort": 21.5,
       "Eco": 15,
       "Standby": 7,
       "Regulator": "ABB extern",
@@ -760,49 +760,49 @@
       "Day": 1,
       "Time": "00:00",
       "Mode": "Comfort",
-      "Target": 22
+      "Target": 21.5
     },
     {
       "Room": "Keller Sauna",
       "Day": 2,
       "Time": "00:00",
       "Mode": "Comfort",
-      "Target": 22
+      "Target": 21.5
     },
     {
       "Room": "Keller Sauna",
       "Day": 3,
       "Time": "00:00",
       "Mode": "Comfort",
-      "Target": 22
+      "Target": 21.5
     },
     {
       "Room": "Keller Sauna",
       "Day": 4,
       "Time": "00:00",
       "Mode": "Comfort",
-      "Target": 22
+      "Target": 21.5
     },
     {
       "Room": "Keller Sauna",
       "Day": 5,
       "Time": "00:00",
       "Mode": "Comfort",
-      "Target": 22
+      "Target": 21.5
     },
     {
       "Room": "Keller Sauna",
       "Day": 6,
       "Time": "00:00",
       "Mode": "Comfort",
-      "Target": 22
+      "Target": 21.5
     },
     {
       "Room": "Keller Sauna",
       "Day": 7,
       "Time": "00:00",
       "Mode": "Comfort",
-      "Target": 22
+      "Target": 21.5
     },
     {
       "Room": "Keller Stiegenhaus",
@@ -1049,5 +1049,128 @@
       "Mode": "Standby",
       "Target": 22
     }
-  ]
+  ],
+  "PlantKnowledge": {
+    "Controller": "Danfoss ECL Comfort 310 / P330.15 / v1.59",
+    "Source": "ECL Tool Konfiguration, übermittelt 2026-12-20; kein Liveabruf",
+    "InvalidFloorReturnID": 24303,
+    "FloorFlowID": 46944,
+    "FloorTargetID": 28247,
+    "MasterFlowID": 23818,
+    "MasterReturnID": 58268,
+    "SaunaPreference": {
+      "Minimum": 21,
+      "Comfort": 21.5,
+      "UpperComfortReference": 22
+    },
+    "SensorRoles": {
+      "S3": {
+        "Role": "Führungskreis Vorlauf",
+        "PNU": 10203,
+        "Address": 10202,
+        "VariableID": 23818
+      },
+      "S4": {
+        "Role": "FBH Vorlauf",
+        "PNU": 10204,
+        "Address": 10203,
+        "VariableID": 46944
+      },
+      "S5": {
+        "Role": "Führungskreis Rücklauf",
+        "PNU": 10205,
+        "Address": 10204,
+        "VariableID": 58268
+      },
+      "S6": {
+        "Role": "FBH Rücklauf (ungültige Quelle)",
+        "PNU": 10206,
+        "Address": 10205,
+        "VariableID": 24303
+      },
+      "S4Reference": {
+        "Role": "FBH Vorlauf Soll",
+        "PNU": 11254,
+        "Address": 11253,
+        "VariableID": 28247
+      }
+    },
+    "ConfigurationSnapshot": {
+      "HeatingCurve": 0.5,
+      "FloorFlowMinC": 30,
+      "FloorFlowMaxC": 42,
+      "CurveY": [
+        50,
+        42,
+        37,
+        35,
+        32,
+        27
+      ],
+      "ECLHeatingComfortC": 26,
+      "ECLHeatingSavingC": 22,
+      "HeatingModePNU4201": 1,
+      "HeatingStatusPNU4211": 0,
+      "MasterFlowMinC": 10,
+      "MasterFlowMaxC": 80,
+      "MasterDemandOffsetK": 5,
+      "MasterModePNU4205": 0,
+      "SendDesiredTempPNU11500": 0,
+      "DHWComfortC": 60,
+      "DHWSavingC": 40,
+      "DHWPrioritySetting": 1,
+      "ECLReadingsC": {
+        "S1": 1.84,
+        "S3": 65.36,
+        "S4": 38.95,
+        "S5": 40.51,
+        "S6": null,
+        "S4Reference": 38.13,
+        "S10": 59.39
+      },
+      "MBusMeterSnapshot": {
+        "FlowC": 93.2,
+        "ReturnC": 40.9,
+        "LitresPerHour": 303,
+        "PowerKW": 18.3,
+        "EnergyKWh": 138821,
+        "VolumeM3": 2905.7,
+        "Scope": "Fernwärmezähler Gesamtstation, nicht FBH allein"
+      }
+    },
+    "AdditionalLiveSources": {
+      "TankTemperatureC": {
+        "ID": 39785,
+        "ParentID": 16508,
+        "PNU": 10210,
+        "Low": 0,
+        "High": 100,
+        "Role": "Warmwasser S10"
+      },
+      "HeatingControllerMode": {
+        "ID": 48770,
+        "ParentID": 36429,
+        "PNU": 4201,
+        "Low": 0,
+        "High": 5,
+        "Role": "Danfoss Heizung Betriebsart (Rohcode und Profil)"
+      },
+      "HeatingControllerStatus": {
+        "ID": 52494,
+        "ParentID": 41339,
+        "PNU": 4211,
+        "Low": 0,
+        "High": 5,
+        "Role": "Danfoss Heizung Status (Rohcode und Profil)"
+      },
+      "StationEnergyKWh": {
+        "ID": 55983,
+        "ParentID": 37036,
+        "PNU": 6014,
+        "Low": 0,
+        "High": 1000000000,
+        "Role": "Fernwärme Gesamtstation Zählerstand, kein FBH-Verbrauch"
+      }
+    }
+  }
 }

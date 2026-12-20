@@ -8,6 +8,7 @@ require_once __DIR__.'/../libs/ThermalModel.php';
 require_once __DIR__.'/../libs/AdvancedAnalysis.php';
 require_once __DIR__.'/../libs/WeeklyDraft.php';
 require_once __DIR__.'/../libs/Progress.php';
+require_once __DIR__.'/../libs/PlantContext.php';
 require_once __DIR__.'/../libs/Environment.php';
 require_once __DIR__.'/../libs/LongDiagnostics.php';
 
@@ -19,6 +20,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         foreach (['RootID','OutdoorID','FlowID','ReturnID','FlowTargetID','PumpID','PumpRequestID','LearningStart'] as $key) $this->RegisterPropertyInteger($key,0);
         $this->RegisterPropertyInteger('HumidityRootID',0);
         $this->RegisterPropertyBoolean('PumpContinuousExpected',true);
+        $this->RegisterPropertyBoolean('DisableReturnSensor',false);
         $this->RegisterPropertyBoolean('Monitor',false);
         $this->RegisterPropertyBoolean('AutoAnalysis',false);
         $this->RegisterPropertyString('RoomProfiles','[]');
@@ -88,6 +90,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         // v0.4: alte verschachtelte Wochenpläne weiterhin als Entwurf lesen.
         if (!$s) foreach ($p as $r) foreach ($r['Schedule']??[] as $point) $s[]=['Room'=>$r['Room'],'Day'=>$point['Day'],'Time'=>$point['Time'],'Mode'=>'Fixed','Target'=>$point['Target']];
         $p=array_map(static fn($r)=>array_replace(IPSAHRoomProfiles::make($r['Room']),$r),$p);
+        $p=IPSAHPlantContext::profiles($p,IPSAHPlantContext::installation($this->ReadPropertyInteger('RootID')));
         IPSAHRoomProfiles::validate($p,$s);
         return [$p,$s];
     }
@@ -132,6 +135,12 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             if (!$mapping['Rooms']) throw new RuntimeException('Keine Raumdaten im Heizungszweig gefunden.');
             $result=IPSAHInstallationImport::profiles($scan,$mapping,$defaults,$existing);
             $profiles=$result['Profiles'];
+            // Installation preference takes precedence over the existing live sauna base in this analysis-only draft.
+            foreach ($profiles as &$profile) if ($profile['Room']==='Keller Sauna'&&isset($d['PlantKnowledge']['SaunaPreference'])) {
+                $profile['Minimum']=(float)$d['PlantKnowledge']['SaunaPreference']['Minimum'];
+                $profile['Comfort']=(float)$d['PlantKnowledge']['SaunaPreference']['Comfort'];
+            }
+            unset($profile);
             $schedules=IPSAHInstallationImport::readSchedules($scan,$profiles,$oldPoints);
             $points=$schedules['Points'];
             IPSAHRoomProfiles::validate($profiles,$points);
@@ -142,7 +151,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 if ($id>1&&IPS_VariableExists($id)&&!IPSAdaptiveHeatingData::isInSubtree($id,$this->InstanceID)) continue;
                 $id=(int)($d[$key]??0);
                 if ($id>1&&IPS_VariableExists($id)&&!IPSAdaptiveHeatingData::isInSubtree($id,$this->InstanceID)) $ids[$key]=$id;
-                else $warnings[]=$key.' nicht gefunden.';
+                elseif ($key!=='ReturnID') $warnings[]=$key.' nicht gefunden.';
             }
             $newProfiles=$this->json($profiles); $newPoints=$this->json($points);
             // Changes affect only this analysis module; existing heating events are read, never modified.
@@ -207,13 +216,14 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         if ($candidate!==null&&in_array($candidate,$ids,true)) return $candidate;
         return count($ids)===1?$ids[0]:0;
     }
-    private function central(): array
+    private function central(array $plant): array
     {
         $out=[];
         foreach (['OutdoorID'=>[-60,60],'FlowID'=>[0,100],'ReturnID'=>[0,100],'FlowTargetID'=>[0,100]] as $key=>[$low,$high]) {
             $id=$this->ReadPropertyInteger($key);
             $out[$key]=['ID'=>$id,'Value'=>$this->live($id,$low,$high),'Updated'=>$id>1&&IPS_VariableExists($id)?IPS_GetVariable($id)['VariableUpdated']:null];
         }
+        $out['ReturnID']=IPSAHPlantContext::returnState($out['ReturnID'],$this->ReadPropertyBoolean('DisableReturnSensor'),$plant);
         foreach (['PumpID','PumpRequestID'] as $key) {
             $id=$this->ReadPropertyInteger($key);
             $out[$key]=['ID'=>$id,'Value'=>$id>1&&IPS_VariableExists($id)?GetValue($id):null];
@@ -284,7 +294,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             if ($start>=$end) throw new RuntimeException('Lernbeginn liegt in der Zukunft.');
             $weekly=IPSAHWeeklyDraft::build($profiles,$now);
             $weeklyByRoom=array_column($weekly['Rooms'],null,'Room');
-            $by=array_column($profiles,null,'Room'); $rows=[]; $central=$this->central();
+            $by=array_column($profiles,null,'Room'); $rows=[]; $plant=IPSAHPlantContext::installation($this->ReadPropertyInteger('RootID')); $central=$this->central($plant);
             if (!$central['OutdoorID']['ID']&&count($mapping['OutdoorIDs'])===1) {
                 $id=$mapping['OutdoorIDs'][0]; $central['OutdoorID']=['ID'=>$id,'Value'=>$this->live($id,-60,60),'Updated'=>IPS_GetVariable($id)['VariableUpdated']];
             }
@@ -428,6 +438,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                     'ThermalInertiaObservation'=>$inertia,'HistoricalComfortReference'=>$reference,'LightAssociation'=>$lightEvidence,'MultiHorizonValidation'=>$multi,'DayNightAnalysis'=>$periods,'PauseStatistics'=>$pauses,'TemperatureSensorCheck'=>IPSAHAdvancedAnalysis::sensorCheck($tstats),'ForecastValidation'=>$forecast,'TargetStats'=>$targetStats,'ComfortReplay'=>$replay,'RecentTemperatures'=>$recentSeries,'FloorComfort'=>$comfort,'ScheduleAudit'=>$scheduleAudit,'ThermalModel'=>$model,'ComfortRecommendation'=>$recommendation,'ArchiveLogging'=>$roomLogging,'ActualScheduleMode'=>$actualMode,'ScheduleModeConflict'=>$modeConflict,'TrendKPerHour'=>$trend,'TemperatureStats'=>$tstats,'DemandStats'=>$dstats,'Plan'=>$plan,'Fresh'=>$fresh,'QueryComplete'=>$complete,'Note'=>$note,'WriteEnabled'=>false];
             }
             if ($history) foreach (['OutdoorID','FlowID','ReturnID','FlowTargetID'] as $key) {
+                if ($key==='ReturnID'&&!$central[$key]['UsableForAnalysis']) continue;
                 $h=$get((int)$central[$key]['ID']);
                 $central[$key]['Stats']=IPSAdaptiveHeatingData::stats($h['Rows'],$start,$end,$key==='OutdoorID'?-60:0,$key==='OutdoorID'?60:100);
                 $central[$key]['QueryComplete']=$h['QueryComplete'];
@@ -440,14 +451,16 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                     $central[$key]['QueryComplete']=$h['QueryComplete'];
                 }
                 foreach ($central as $key=>&$value) {
+                    if ($key==='ReturnID'&&!$value['UsableForAnalysis']) continue;
                     $value['ArchiveLogging']=$checkLogging((int)$value['ID']);
                     if (in_array($key,['OutdoorID','FlowID','ReturnID'],true)) $value['SensorCheck']=IPSAHAdvancedAnalysis::sensorCheck($value['Stats']??[]);
                 }
                 unset($value);
             } else {
                 foreach ($central as $key=>&$value) {
+                    if ($key==='ReturnID'&&!$value['UsableForAnalysis']) continue;
                     $old=$previous['Central'][$key]??[];
-                    if (($old['ID']??null)!==$value['ID']) continue;
+                    if (($old['ID']??null)!==$value['ID']||($key==='ReturnID'&&empty($old['UsableForAnalysis']))) continue;
                     foreach (['Stats','ArchiveLogging','SensorCheck','QueryComplete'] as $field) if (isset($old[$field])) $value[$field]=$old[$field];
                 }
                 unset($value);
@@ -506,6 +519,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 $report['LongComfortHistory']=$longComfort['Data'];
                 $pumpBins=[]; $requestBins=[]; $returnBins=[];
                 foreach (['PumpID','PumpRequestID','ReturnID'] as $key) {
+                    if ($key==='ReturnID'&&(!$central[$key]['UsableForAnalysis']||($central[$key]['SensorCheck']['State']??'')==='ConstantValueReview')) continue;
                     $h=$get((int)$central[$key]['ID']);
                     if (!$h['QueryComplete']) continue;
                     if ($key==='PumpID') $pumpBins=IPSAHThermalModel::bins(IPSAHProgress::booleanRows($h['Rows']),$start,$end,0,1);
@@ -515,6 +529,39 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 $report['CentralDiagnostics']=IPSAHProgress::central($central,$pumpBins,$requestBins,$flowBins,$returnBins);
             } else {
                 foreach (['LearningProgress','BasementHistory','CentralDiagnostics','LongComfortHistory'] as $key) $report[$key]=$previous[$key]??[];
+            }
+            $report['CentralDiagnostics']=IPSAHPlantContext::returnDiagnostics($report['CentralDiagnostics'],$central,$history);
+            if ($plant) {
+                $master=[];
+                foreach (['MasterFlowID','MasterReturnID'] as $key) {
+                    $id=(int)$plant[$key]; $value=$this->live($id,0,120);
+                    $updated=$id>1&&IPS_VariableExists($id)?IPS_GetVariable($id)['VariableUpdated']:null;
+                    $master[$key]=['ID'=>$id,'Value'=>$value,'Updated'=>$updated,'Fresh'=>$value!==null&&$updated!==null&&$end-$updated<=300];
+                }
+                $tracking=[];
+                if ($history) {
+                    $h=$get((int)$central['FlowTargetID']['ID']);
+                    $tracking=IPSAHPlantContext::flowTracking($flowBins,$h['QueryComplete']?IPSAHThermalModel::bins($h['Rows'],$start,$end,0,100):[]);
+                } elseif (($previous['Central']['FlowID']['ID']??null)===$central['FlowID']['ID']&&($previous['Central']['FlowTargetID']['ID']??null)===$central['FlowTargetID']['ID']) {
+                    $tracking=$previous['Danfoss']['FloorCircuit']['ArchiveTracking']??[];
+                }
+                $report['Danfoss']=IPSAHPlantContext::context($plant,$central,$rows,$master,$tracking,$end);
+                $extra=[];
+                foreach ($plant['AdditionalLiveSources']??[] as $key=>$source) {
+                    $id=(int)$source['ID'];
+                    $matched=IPS_VariableExists($id)&&IPS_GetObject($id)['ParentID']===$source['ParentID'];
+                    $v=$matched?$this->live($id,(float)$source['Low'],(float)$source['High']):null;
+                    $updated=$matched?IPS_GetVariable($id)['VariableUpdated']:null;
+                    $extra[$key]=['ID'=>$id,'PNU'=>$source['PNU'],'Role'=>$source['Role'],'Value'=>$v,
+                        'FormattedValue'=>$v!==null?GetValueFormatted($id):null,'Updated'=>$updated,
+                        'Fresh'=>$v!==null&&$updated!==null&&$end-$updated<=300,'SourceMatched'=>$matched];
+                    if ($history&&$matched&&$key==='TankTemperatureC') {
+                        $h=$get($id);
+                        $extra[$key]['ArchiveStats']=IPSAdaptiveHeatingData::stats($h['Rows'],$start,$end,(float)$source['Low'],(float)$source['High']);
+                        $extra[$key]['QueryComplete']=$h['QueryComplete'];
+                    }
+                }
+                $report['Danfoss']['AdditionalLive']=$extra;
             }
             // The configured expectation changes diagnostics only, never pump operation.
             $report['CentralDiagnostics']=IPSAHProgress::pumpExpectation($report['CentralDiagnostics'],$central,$this->ReadPropertyBoolean('PumpContinuousExpected'));
@@ -544,7 +591,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             if ($history) {
                 $settings=[];
                 foreach (['RootID','OutdoorID','FlowID','ReturnID','FlowTargetID','PumpID','PumpRequestID','LearningStart','HumidityRootID'] as $key) $settings[$key]=$this->ReadPropertyInteger($key);
-                foreach (['Monitor','AutoAnalysis','PumpContinuousExpected'] as $key) $settings[$key]=$this->ReadPropertyBoolean($key);
+                foreach (['Monitor','AutoAnalysis','PumpContinuousExpected','DisableReturnSensor'] as $key) $settings[$key]=$this->ReadPropertyBoolean($key);
                 $export=IPSAHDiagnosticReport::encode(IPSAHDiagnosticReport::build($report,$mapping,$profiles,$points,$preview,$settings,$status));
             }
             // All outputs originate from one scan and one configuration snapshot.
@@ -574,6 +621,15 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         $html='<div style="font-family:system-ui,sans-serif;padding:12px"><h2 style="margin:0">Heizungsübersicht</h2><p>'.$esc($r['At']).' · '.($history?'Archiv und Live-Werte':'Live-Werte').' · Analysemodus</p>';
         if ($r['ArchiveAt']??null) $html.='<p>Archivstand: '.$esc($r['ArchiveAt']).'</p>';
         $html.='<p>Außen: <b>'.$n($r['Central']['OutdoorID']['Value'],'°C').'</b> · Vorlauf: <b>'.$n($r['Central']['FlowID']['Value'],'°C').'</b> · Rücklauf: <b>'.$n($r['Central']['ReturnID']['Value'],'°C').'</b></p>';
+        $html.='<p>FBH-Rücklauf: '.$esc($r['Central']['ReturnID']['Detail']??'Unbekannt').' · Spreizung: '.$n($r['CentralDiagnostics']['MeanFlowReturnDifference']??null,'K').'</p>';
+        if (!empty($r['Danfoss'])) {
+            $d=$r['Danfoss'];$master=$d['MasterCircuit'];$floor=$d['FloorCircuit'];$demand=$d['RoomDemand'];
+            $html.='<p><b>Danfoss P330.15</b> · Führungs-Vorlauf: '.$n(!empty($master['MasterFlowID']['Fresh'])?$master['MasterFlowID']['Value']:null,'°C').' · Führungs-Rücklauf: '.$n(!empty($master['MasterReturnID']['Fresh'])?$master['MasterReturnID']['Value']:null,'°C').' (anderer Kreis).</p>';
+            $extra=$d['AdditionalLive']??[];
+            $show=static fn($k)=>!empty($extra[$k]['Fresh'])?$extra[$k]['FormattedValue']:'–';
+            $html.='<p>Heizmodus: '.$esc($show('HeatingControllerMode')).' · Status: '.$esc($show('HeatingControllerStatus')).' · Warmwasser: '.$esc($show('TankTemperatureC')).' · Wärmemengenzähler gesamt: '.$esc($show('StationEnergyKWh')).'</p>';
+            $html.='<p>FBH-Vorlauf Ist/Soll: Abweichung '.$n($floor['FlowTargetErrorK'],'K').' · Räume ohne Anforderung: '.$esc($demand['ZeroDemandRooms']).'/'.$esc($demand['FreshRooms']).' · Heizkurve '.$esc($d['ConfigurationSnapshot']['HeatingCurve']).' (ECL-Export, nicht live).</p>';
+        }
         $html.='<p><b>Archiv-Assistent:</b> '.count($r['ArchiveChecklist']).' relevante Variablen nicht als archiviert bestätigt (siehe Gesamtanalyse).</p>';
         $issues=[];
         foreach ($r['Central'] as $key=>$v) if (($v['SensorCheck']['State']??'')==='ConstantValueReview') $issues[]=$key.': Messwert im Archiv unverändert';

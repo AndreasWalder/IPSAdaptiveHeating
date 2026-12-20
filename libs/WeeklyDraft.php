@@ -19,8 +19,8 @@ final class IPSAHWeeklyDraft
                 $policy='MonitoringOnly';
             } elseif ($isSauna&&$p['Heating']==='Fussboden') {
                 $policy='SaunaMinimum';
-                $dayTarget=$nightTarget=max(22.0,$min??22.0);
-                $min=$dayTarget;
+                $min=$min??22.0;
+                $dayTarget=$nightTarget=$p['MinimumEnabled']?max($min,(float)$p['Comfort']):$min;
             } elseif ($isBasement) {
                 $policy='NoDiscretionaryHeating';
             } elseif ($p['Heating']==='Fussboden') {
