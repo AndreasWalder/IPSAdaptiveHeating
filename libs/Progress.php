@@ -200,6 +200,19 @@ final class IPSAHProgress
             $evidence[]=['Room'=>$r['Room'],'Expected'=>$s['LiveExpectedMode']??'–','Actual'=>$s['ActualMode']??'–',
                 'Point'=>$e['LastExpectedPointAt']??'–','State'=>$e['Classification']??'Unbekannt'];
         }
-        return ['AutomaticPlanTable'=>$plans,'ArchiveReviewTable'=>$archives,'FlowEpisodeTable'=>$episodes,'StationEnergyTable'=>$energy,'ScheduleEvidenceTable'=>$evidence];
+        $stoveRows=[];$heatRooms=[];
+        foreach ($analysis['HeatContext']['Archive']['StoveCandidates']??[] as $stove) foreach (array_reverse($stove['Episodes']??[]) as $e) {
+            $rises=[];foreach ($e['Rooms'] as $room) $rises[]=$room['Room'].' +'.number_format($room['RiseOver2hK'],2,',','.').' K';
+            $stoveRows[]=['Name'=>$stove['Name'],'From'=>$e['ObservedFrom'],'To'=>$e['ObservedThrough'],'Rooms'=>implode(', ',$rises),
+                'Light'=>$e['LowLightWindows'].' dunkel / '.$e['DaylightPossibleWindows'].' hell / '.$e['UnknownLightWindows'].' unbekannt'];
+        }
+        foreach ($analysis['Rooms']??[] as $r) {
+            $h=$r['HeatContext']??[];$v=$h['Archive']??[];
+            if (empty($h['SharedStoves'])&&empty($h['OpenNeighbours'])&&empty($v['PersistentIndication'])&&!str_starts_with($h['LiveState']??'','WarmWithoutDemand')) continue;
+            $heatRooms[]=['Room'=>$r['Room'],'Context'=>implode(', ',array_merge($h['SharedStoves']??[],$h['OpenNeighbours']??[])),
+                'WarmHours'=>(string)($v['AboveActualTargetHalfKZeroDemandHours']??'–'),'Longest'=>(string)($v['LongestWarmWithoutDemandHours']??'–'),
+                'State'=>$h['LiveState']??'Unavailable'];
+        }
+        return ['AutomaticPlanTable'=>$plans,'ArchiveReviewTable'=>$archives,'FlowEpisodeTable'=>$episodes,'StationEnergyTable'=>$energy,'ScheduleEvidenceTable'=>$evidence,'StoveCandidateTable'=>$stoveRows,'HeatRoomReviewTable'=>$heatRooms];
     }
 }

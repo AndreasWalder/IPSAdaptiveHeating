@@ -13,9 +13,12 @@ final class IPSAHPlantSignals
             'M2Position'=>[3996,100,0,100,'M2 geschätzte Position (%) – hydraulische Zuordnung offen'],
             'DHWMode'=>[4202,1,0,5,'Warmwasser Betriebsart (kein Ladenachweis)'],
             'DHWStatus'=>[4212,1,0,3,'Warmwasser Zeitprogrammstatus (kein Ladenachweis)'],
-            'MasterMode'=>[4205,1,0,5,'Führungskreis Betriebsart'],
-            'MasterStatus'=>[4215,1,0,3,'Führungskreis Zeitprogrammstatus'],
+            'MasterMode'=>[4205,1,0,5,'Kreis 5 Betriebsart – Führungskreis-Zuordnung offen'],
+            'MasterStatus'=>[4215,1,0,3,'Kreis 5 Zeitprogrammstatus – Führungskreis-Zuordnung offen'],
             'MasterTarget'=>[15253,100,0,120,'Führungskreis Solltemperatur (°C)'],
+            'DHWTarget'=>[12260,100,0,100,'Warmwasserspeicher Solltemperatur (S10)'],
+            'Relay1'=>[4006,1,0,1,'Relais 1 – Reglerausgang P1, keine physische Rückmeldung'],
+            'Relay2'=>[4007,1,0,1,'Relais 2 – Reglerausgang P2, keine physische Rückmeldung'],
             'Relay5'=>[4010,1,0,1,'Relais 5 – Reglerausgang; P5 Ladepumpe laut P330.15, reale Verdrahtung nicht bestätigt']
         ];
     }
@@ -34,6 +37,7 @@ final class IPSAHPlantSignals
                 $factor=$cfg['Factor']??null;
                 $expected=1/$div;
                 // IPS raw/no-factor or the exact expected multiplier; reject all other scales.
+                $s['PollerMs']=isset($cfg['Poller'])&&is_numeric($cfg['Poller'])?(int)$cfg['Poller']:null;
                 if (!is_numeric($factor)||(!in_array((float)$factor,[0.0,1.0,$expected],true))||
                     (int)($cfg['ByteOrder']??-1)!==0||!in_array($cfg['DataType']??null,$div===100?[5]:[2,5],true)) $s['State']='ConfigurationReview';
                 elseif (($c['ID']??0)<=1) $s['State']='MissingVariable';

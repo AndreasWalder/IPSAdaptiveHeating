@@ -16,7 +16,7 @@ final class IPSAHDiagnosticReport
         $settingKeys=array_fill_keys(['RootID','OutdoorID','FlowID','ReturnID','FlowTargetID','PumpID','PumpRequestID','LearningStart','HumidityRootID','Monitor','AutoAnalysis','PumpContinuousExpected','DisableReturnSensor'],true);
         $profiles=array_map(static fn($p)=>array_intersect_key($p,$profileKeys),$profiles);
         $points=array_map(static fn($p)=>array_intersect_key($p,$pointKeys),$points);
-        $warnings=[]; $heated=0; $monitored=0; $conflicts=0; $quality=[]; $disabled=[]; $forecastStates=[]; $scheduleStates=[]; $selectedModels=[];
+        $warnings=[]; $heated=0; $monitored=0; $conflicts=0; $constantConflicts=0; $transitionReviews=0; $quality=[]; $disabled=[]; $forecastStates=[]; $scheduleStates=[]; $selectedModels=[];
         foreach ($analysis['Rooms'] as $row) {
             $name=$row['Room'];
             if ($row['Heating']==='Beobachtung') { $monitored++; continue; }
@@ -27,6 +27,9 @@ final class IPSAHDiagnosticReport
             }
             $fs=$row['ForecastValidation']['State']??'Insufficient'; $forecastStates[$fs]=($forecastStates[$fs]??0)+1;
             $ss=$row['ScheduleAudit']['State']??'Unavailable'; $scheduleStates[$ss]=($scheduleStates[$ss]??0)+1;
+            if ($ss==='LiveScheduleStatusMismatch') {
+                if (($row['ScheduleAudit']['ExecutionEvidence']['Classification']??null)==='ConstantPlanDiffers') $constantConflicts++;else $transitionReviews++;
+            }
             $q=$row['ThermalModel']['Quality']??'Insufficient';
             $quality[$q]=($quality[$q]??0)+1;
             foreach (['isttemperatur'=>'SensorID','stellgroesse'=>'DemandID','solltemperatur'=>'TargetID'] as $role=>$idKey) {
@@ -38,7 +41,9 @@ final class IPSAHDiagnosticReport
             }
             if (!empty($row['ScheduleModeConflict'])) {
                 $conflicts++;
-                $warnings[]=['Room'=>$name,'Code'=>'SCHEDULE_CONFLICT','Actual'=>$row['ActualScheduleMode'],'Draft'=>$row['Plan']['ScheduleMode']];
+                $classification=$row['ScheduleAudit']['ExecutionEvidence']['Classification']??null;
+                $constant=$classification==='ConstantPlanDiffers';
+                $warnings[]=['Room'=>$name,'Code'=>$constant?'CONSTANT_PLAN_STATUS_REVIEW':'SCHEDULE_CONFLICT','Actual'=>$row['ActualScheduleMode'],'Draft'=>$row['Plan']['ScheduleMode'],'ScheduleFailureConfirmed'=>false];
             }
             if (empty($row['Fresh'])) $warnings[]=['Room'=>$name,'Code'=>'STALE_OR_MISSING_LIVE_DATA'];
             foreach (['TemperatureStats','DemandStats'] as $key) {
@@ -66,10 +71,11 @@ final class IPSAHDiagnosticReport
                 $warnings[]=['Room'=>$room['Room'],'Code'=>'MAPPING_REVIEW','Detail'=>$issue];
             }
         }
-        return ['SchemaVersion'=>1,'Module'=>'IPSAdaptiveHeating','ModuleVersion'=>'0.26','GeneratedAt'=>$analysis['At'],
+        $observedStoves=array_values(array_filter($analysis['HeatContext']['Archive']['StoveCandidates']??[],static fn($v)=>($v['State']??null)==='Observed'));
+        return ['SchemaVersion'=>1,'Module'=>'IPSAdaptiveHeating','ModuleVersion'=>'0.27','GeneratedAt'=>$analysis['At'],
             'Status'=>$status,'WriteEnabled'=>false,
             'Summary'=>['AnalyzedRooms'=>count($analysis['Rooms']),'HeatedRooms'=>$heated,'MonitoredRooms'=>$monitored,
-                'ConfiguredRooms'=>count($profiles),'SchedulePoints'=>count($points),'ScheduleConflicts'=>$conflicts,'Warnings'=>count($warnings),'ThermalModelQuality'=>$quality,'RoomVariablesLoggingNotEnabled'=>count($disabled),'ForecastValidationStates'=>$forecastStates,'LiveScheduleStates'=>$scheduleStates,'SelectedModelsByHorizon'=>$selectedModels,'ArchiveChecklistCount'=>count($analysis['ArchiveChecklist']??[]),'AutomaticWeeklyDraftPoints'=>count($analysis['AutomaticWeeklyDraft']['Points']??[]),'LearningStoredDays'=>$analysis['LearningProgress']['StoredDays']??0,'LearningComparisonWindows'=>$analysis['LearningProgress']['ComparableWindows']??0,'PrioritizedIssueCount'=>count($analysis['PrioritizedIssues']??[]),'RoomsWithHumidity'=>$analysis['HumidityDiscovery']['RoomsWithHumidity']??0,'RoomLightRooms'=>$analysis['EnvironmentalDiscovery']['RoomLightRooms']??0,'ActionOverviewCount'=>count($analysis['ActionOverview']??[]),'ReturnSensorState'=>$analysis['CentralDiagnostics']['ReturnSensorState']??'Unknown','PlantFlowEpisodes'=>$analysis['Danfoss']['ExtendedAnalysis']['FlowEpisodes']['EpisodeCount']??null,'StationEnergyWindowKWh'=>$analysis['Danfoss']['ExtendedAnalysis']['StationEnergy']['Period']['EnergyKWh']??null,'StationEnergyWindowHours'=>$analysis['Danfoss']['ExtendedAnalysis']['StationEnergy']['WindowHours']??null,'PlantIndependentWeeks'=>$analysis['Danfoss']['ExtendedAnalysis']['HeatingCurveStudy']['IndependentCoveredWeeks']??0],
+                'ConfiguredRooms'=>count($profiles),'SchedulePoints'=>count($points),'ScheduleConflicts'=>$conflicts,'ConstantPlanStatusDifferences'=>$constantConflicts,'OtherLiveScheduleStatusDifferences'=>$transitionReviews,'StoveCandidateEpisodes'=>$observedStoves?array_sum(array_column($observedStoves,'CandidateEpisodeCount')):null,'StoveCandidateGroupsObserved'=>count($observedStoves),'Warnings'=>count($warnings),'ThermalModelQuality'=>$quality,'RoomVariablesLoggingNotEnabled'=>count($disabled),'ForecastValidationStates'=>$forecastStates,'LiveScheduleStates'=>$scheduleStates,'SelectedModelsByHorizon'=>$selectedModels,'ArchiveChecklistCount'=>count($analysis['ArchiveChecklist']??[]),'AutomaticWeeklyDraftPoints'=>count($analysis['AutomaticWeeklyDraft']['Points']??[]),'LearningStoredDays'=>$analysis['LearningProgress']['StoredDays']??0,'LearningComparisonWindows'=>$analysis['LearningProgress']['ComparableWindows']??0,'PrioritizedIssueCount'=>count($analysis['PrioritizedIssues']??[]),'RoomsWithHumidity'=>$analysis['HumidityDiscovery']['RoomsWithHumidity']??0,'RoomLightRooms'=>$analysis['EnvironmentalDiscovery']['RoomLightRooms']??0,'ActionOverviewCount'=>count($analysis['ActionOverview']??[]),'ReturnSensorState'=>$analysis['CentralDiagnostics']['ReturnSensorState']??'Unknown','PlantFlowEpisodes'=>$analysis['Danfoss']['ExtendedAnalysis']['FlowEpisodes']['EpisodeCount']??null,'StationEnergyWindowKWh'=>$analysis['Danfoss']['ExtendedAnalysis']['StationEnergy']['Period']['EnergyKWh']??null,'StationEnergyWindowHours'=>$analysis['Danfoss']['ExtendedAnalysis']['StationEnergy']['WindowHours']??null,'PlantIndependentWeeks'=>$analysis['Danfoss']['ExtendedAnalysis']['HeatingCurveStudy']['IndependentCoveredWeeks']??0],
             'Settings'=>array_intersect_key($settings,$settingKeys),'RoomProfiles'=>$profiles,'SchedulePoints'=>$points,
             'Mapping'=>$mapping,'SchedulePreview'=>$preview,'Analysis'=>$analysis,'Warnings'=>$warnings];
     }

@@ -111,6 +111,36 @@ Weiterhin ausschließlich lesend; keine Änderungen an Danfoss, KNX, Ereignissen
 - Getrennte Beurteilung von Raumkomfort relativ zum Entwurf und zentraler Vorlaufregelung. Balkendarstellung der abgeschlossenen sieben-Tage-Zeiträume und bis zu 28 Kalendertage für den Gesamtstationszähler.
 - Lern- und Studienhistorie bleiben erhalten; unveränderte Kernzuordnungs-Signatur. Keine KNX-/Modbus-Schreibaktionen, keine Rücklauffühlerabhängigkeit und keine automatische Heizkurven-/Sollwertänderung.
 
+## v0.27 – Kachelofen, offene Wärmeverbindungen und Ursachenanalyse
+
+- Bei bekannter Anlage: gemeinsamer Kachelofen in EG Gang, Wohnzimmer, Küche;
+  offene Verbindung zwischen Küche und Wintergarten. Im Formular kann eine
+  andere Raumtopologie als JSON hinterlegt werden (leer = automatische bekannte
+  Anlage, `{}` = keine Gruppen). Keine Raumprofile oder Sollwerte ändern.
+- Vermutete Ofen-Aufheizphasen aus gemeinsamem Temperaturanstieg von mindestens
+  0,25 K über zwei Stunden in mindestens zwei belegten Räumen, gleichzeitig
+  sehr geringer FBH-Anforderung (max. 1 % stündliches Mittel in vier Stunden).
+  Lücken werden nicht überbrückt; Helligkeit wird nur als Kontext gewertet.
+  Stundenmittel zeigen **nicht** den exakten Anzündzeitpunkt. Fremdwärme,
+  Restwärme, Personen und andere Einträge bleiben alternative Erklärungen.
+- Raumdiagnose zählt belegte Stunden über dem tatsächlichen archivierten
+  Reglersoll bei 0 % Stellgröße und längste zusammenhängende Phase. Offene
+  Verbindungen werden über Temperaturgefälle und gemeinsames Erwärmen beurteilt,
+  ohne Luftstrom, Ventilposition, Fremdwärmeleistung oder Ursachen als gemessen
+  zu behaupten. Neue Status-/Formulartabellen und Gesamtanalyse enthalten die
+  Beobachtungen. Bekannte Kachelofen-/Verbundräume zählen nicht als positiver
+  Nachweis ausreichender Heizkurve; Untertemperatur bleibt relevant.
+  Heizkurvenstudie verwendet deshalb eine neue Vergleichssignatur; bisherige
+  Raumprognosen und allgemeine Lernsignaturen bleiben erhalten.
+- Danfoss: Vorlaufspitzen nach Relaiszustand und M1/M2-Stellungsbereichen gegen
+  die gesamte zeitgleich belegte Archivdauer vergleichen; Speicheranstieg bei
+  **allen** Episoden auswerten. Abdeckung und kurze Beobachtungen kennzeichnen.
+  Zusätzliche Signale: P1/P2-Reglerausgänge und S10-Sollwert; PNU 4205/4215
+  bleiben Kreis-5-Kandidaten, nicht als Führungskreis bestätigt.
+- Konstante Wochenpläne mit abweichendem Reglerstatus getrennt von
+  zeitabhängigen Schaltpunktprüfungen zählen. Keine Diagnose als bestätigter
+  Zeitprogrammfehler. Keine automatische Änderung an KNX, Modbus oder Archiven.
+
 ## v0.26 – Symcon-Größenlimit für Analyse und Export
 
 - Interne 7-Tage-Analyse und Gesamtanalyse behalten alle Felder; Speicherung als

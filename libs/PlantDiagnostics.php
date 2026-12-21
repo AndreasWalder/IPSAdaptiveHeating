@@ -67,6 +67,7 @@ final class IPSAHPlantDiagnostics
             if ($t['B']<=$f['B']) $j++;
         }
         $distribution=self::episodeContext($runs,$flow,$limit,$signals,$tz);
+        $comparisons=self::flowContextComparison($flow,$runs,$tank,$signals,$limit);
         $oscillations=self::oscillations($errors,$tz);
         $count=count($runs);$longest=0;
         foreach ($runs as $r) $longest=max($longest,$r['B']-$r['A']);
@@ -88,7 +89,7 @@ final class IPSAHPlantDiagnostics
         return ['State'=>$covered?'Observed':'Unavailable','LimitFromECLSnapshotC'=>$limit,'CoveredSeconds'=>$covered,
             'AboveLimitSeconds'=>$covered?$seconds:null,'EpisodeCount'=>$count,'LongestEpisodeSeconds'=>$covered?$longest:null,
             'PeakAboveLimitC'=>$peak===null?null:round($peak,2),'PairedSeconds'=>$pairSeconds,'MoreThan2KAboveTargetSeconds'=>$pairSeconds?$overSeconds:null,
-            'MaxPairedErrorK'=>$maxError===null?null:round($maxError,2),'AllEpisodeDistribution'=>$distribution,'OscillationCandidates'=>$oscillations,'Episodes'=>$episodes,'EpisodeDisplayLimit'=>20,
+            'MaxPairedErrorK'=>$maxError===null?null:round($maxError,2),'AllEpisodeDistribution'=>$distribution,'ContextComparison'=>$comparisons,'OscillationCandidates'=>$oscillations,'Episodes'=>$episodes,'EpisodeDisplayLimit'=>20,
             'Limitation'=>'Archivintervalle; Sollwertgrenze aus ECL-Export, keine unabhängige Sicherheitsgrenze. Speicheranstieg ist nur zeitlicher Zusammenhang, kein Ladenachweis.'];
     }
 
@@ -156,6 +157,56 @@ final class IPSAHPlantDiagnostics
         }
         return ['PeakSignalSummary'=>$peakSummary,'PeakHourLocal'=>$hours,'SeverityAboveLimit'=>$severity,'Duration'=>$duration,'SignalExposure'=>$exposure,'ModeTransitionAssociations'=>$associations,
             'Limitation'=>'Stunden nach lokaler Zeit; Spitzen nach Spitzenzeit, Dauer nach tatsächlichem Intervall. Wechsel nur an lückenlos belegter Grenze; ±30 min zum Episodenbeginn, keine Kausalität. Unbelegte Signale bedeuten unbekannt, nicht aus.'];
+    }
+
+    /** Compare spike exposure against ALL simultaneous covered time, not just
+     * peaks. Sparse or unobserved states remain unknown. No causal inference. */
+    private static function flowContextComparison(array $flow,array $runs,array $tank,array $signals,float $limit): array
+    {
+        $covered=array_sum(array_map(static fn($v)=>$v['B']-$v['A'],$flow));
+        $groups=[];
+        $categories=[
+            'Relay5'=>static fn($v)=>$v===1.0?'On':'Off',
+            'Relay1'=>static fn($v)=>$v===1.0?'On':'Off',
+            'Relay2'=>static fn($v)=>$v===1.0?'On':'Off',
+            'M1Position'=>static fn($v)=>$v<25?'0–<25%':($v<50?'25–<50%':($v<75?'50–<75%':'75–100%')),
+            'M2Position'=>static fn($v)=>$v<25?'0–<25%':($v<50?'25–<50%':($v<75?'50–<75%':'75–100%'))
+        ];
+        foreach ($categories as $key=>$category) {
+            $segments=$signals[$key]??[];$paired=0;$groups[$key]=['PairedSeconds'=>0,'FlowCoveragePercent'=>null,'States'=>[]];
+            $i=0;$j=0;
+            while (isset($flow[$i],$segments[$j])) {
+                $f=$flow[$i];$s=$segments[$j];$a=max($f['A'],$s['A']);$b=min($f['B'],$s['B']);
+                if ($a<$b) {
+                    $dt=$b-$a;$state=$category($s['V']);$paired+=$dt;
+                    $v=$groups[$key]['States'][$state]??['CoveredSeconds'=>0,'AboveLimitSeconds'=>0,'FlowSum'=>0.0];
+                    $v['CoveredSeconds']+=$dt;$v['AboveLimitSeconds']+=$f['V']>$limit?$dt:0;$v['FlowSum']+=$f['V']*$dt;
+                    $groups[$key]['States'][$state]=$v;
+                }
+                if ($f['B']<=$s['B']) $i++;
+                if ($s['B']<=$f['B']) $j++;
+            }
+            $groups[$key]['PairedSeconds']=$paired;
+            $groups[$key]['FlowCoveragePercent']=$covered?round(100*$paired/$covered,2):null;
+            $groups[$key]['EvidenceState']=$paired===0?'Unavailable':($paired<3600||$paired<0.5*$covered?'LimitedCoverage':'Observed');
+            foreach ($groups[$key]['States'] as &$v) {
+                $v['AboveLimitPercent']=round(100*$v['AboveLimitSeconds']/$v['CoveredSeconds'],2);
+                $v['MeanFlowC']=round($v['FlowSum']/$v['CoveredSeconds'],2);unset($v['FlowSum']);
+                $v['SufficientExposure']=$v['CoveredSeconds']>=3600;
+            }
+            unset($v);
+        }
+        // All episodes, including those outside the display's highest 20.
+        $rise=0;$noRise=0;$unknown=0;
+        foreach ($runs as $r) {
+            $a=$r['A']-900;$b=$r['B']+900;
+            $first=self::at($tank,$a);$last=self::at($tank,$b);
+            $context=self::earliestLatest($tank,$a,$b+1);
+            if ($first===null||$last===null||$context['CoveredSeconds']<($b-$a+1)) {$unknown++;continue;}
+            if ($last-$first>=1.0) $rise++;else $noRise++;
+        }
+        return ['SignalComparisons'=>$groups,'TankEpisodeContext'=>['EpisodesWithRiseAtLeast1K'=>$rise,'EpisodesWithoutSignificantRise'=>$noRise,'EpisodesWithoutCoverage'=>$unknown,'TotalEpisodes'=>count($runs)],
+            'CauseConfirmed'=>false,'Limitation'=>'Vergleich belegter Zeitanteile mit und ohne Vorlaufüberschreitung. Relais melden Ausgänge, M1/M2 geschätzte Positionen; Speicheranstieg und zeitliche Nähe sind kein Lade- oder Ursachennachweis. Kurze Abdeckung nicht verallgemeinern.'];
     }
 
     /** Repeating positive/negative 2 K residual excursions; gaps reset the sequence. */
@@ -363,7 +414,9 @@ final class IPSAHPlantDiagnostics
             } elseif ($modeUpdated!==null&&$modeUpdated>$lastTs) $classification='LaterModeFeedbackObserved';
             else $classification='StatusUpdatedAfterPointButDisagrees';
         } elseif ($state!=='Consistent') $classification='ReviewScheduleAvailability';
-        return ['Classification'=>$classification,'ConstantWeeklyPlan'=>$constant,'DistinctScheduledModes'=>count($modes),'WeeklyModeTransitions'=>count($transitions),'LastExpectedPointAt'=>$last?->format(DATE_ATOM),'LastExpectedMode'=>$mode,
+        $assessment=$constant?($state==='LiveScheduleStatusMismatch'?'ConstantPlanStatusDifference':'NoRecurringTransitionExpected'):
+            ($state==='LiveScheduleStatusMismatch'?($classification==='RecentScheduledPointAwaitingFeedback'?'AwaitingFeedback':'TransitionReview'):'NoLiveTransitionMismatch');
+        return ['Classification'=>$classification,'Assessment'=>$assessment,'ScheduleFailureConfirmed'=>false,'ConstantWeeklyPlan'=>$constant,'DistinctScheduledModes'=>count($modes),'WeeklyModeTransitions'=>count($transitions),'LastExpectedPointAt'=>$last?->format(DATE_ATOM),'LastExpectedMode'=>$mode,
             'StatusUpdatedAt'=>$updated,'EventLastRun'=>$eventLast,'EventNextRun'=>$eventNext,'LastActionID'=>$audit['LiveEvent']['LastActionID']??null,'OtherModeMatchesStoredStatus'=>$modeMatches,'OtherModeUpdatedAt'=>$modeUpdated,
             'SetpointButtonUpdatedAfterPoint'=>$buttonAfter,'ManualOverrideConfirmed'=>false,
             'Limitation'=>'Zeitstempel und Zustände sind Indizien; ohne nachgewiesenen Befehlsursprung keine sichere Unterscheidung zwischen manueller Übersteuerung und Ereignis-/Statusproblem.'];

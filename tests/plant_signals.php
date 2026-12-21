@@ -19,6 +19,13 @@ $f=[];$t=[];$e=[];
 for($i=0;$i<60;$i++) {$a=$i*300;$f[]=$seg($a,$a+300,$i%2===0?45:37);$t[]=$seg($a,$a+300,40);$e[]=$seg($a,$a+300,$i%2===0?3:-3);}
 $x=IPSAHPlantDiagnostics::spikes($f,$t,[],[],0,18000,42,$tz,['HeatingStatus'=>[$seg(0,900,0),$seg(900,18000,2)],'Relay5'=>[$seg(0,900,1),$seg(900,18000,0)],'M1Position'=>[$seg(0,18000,33.65)]]);
 $d=$x['AllEpisodeDistribution'];
+$cmp=$x['ContextComparison'];
+sigcheck($cmp['SignalComparisons']['Relay5']['States']['On']['AboveLimitSeconds']===600,'relative exposure on');
+sigcheck($cmp['SignalComparisons']['Relay5']['States']['Off']['CoveredSeconds']===17100,'relative exposure off');
+sigcheck($cmp['SignalComparisons']['Relay5']['States']['On']['SufficientExposure']===false,'short exposure flagged');
+sigcheck($cmp['SignalComparisons']['M2Position']['EvidenceState']==='Unavailable'&&!$cmp['CauseConfirmed'],'missing motor context never fabricated');
+sigcheck($cmp['TankEpisodeContext']['EpisodesWithoutCoverage']===30,'all episodes evaluated, not only top 20');
+
 sigcheck($x['EpisodeCount']===30&&count($x['Episodes'])===20&&array_sum(array_column($d['PeakHourLocal'],'Peaks'))===30,'all peaks rather than top 20');
 sigcheck(array_sum(array_column($d['PeakHourLocal'],'AboveLimitSeconds'))===$x['AboveLimitSeconds'],'durations sum');
 sigcheck($d['ModeTransitionAssociations']['HeatingStatus']['ObservedTransitions']===1,'only real transitions');

@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.26 · Sichere JSON-Ausgabe, Danfoss-Vollscan integriert, animiertes Live-Anlagenschema, Danfoss-/Solar-Werte, Vorlauf- und Wochenplandiagnose. Keine KNX-/Modbus-Ansteuerung."
+      "caption": "V0.27 · Kachelofen & Wärmeverbund, Vorlaufspitzen-Diagnose, Wochenplanstatus, animiertes Anlagenschema. Keine KNX-/Modbus-Ansteuerung."
     },
     {
       "type": "SelectObject",
@@ -18,6 +18,25 @@
       "type": "CheckBox",
       "name": "AutoAnalysis",
       "caption": "Archiv-Analyse alle 30 Minuten"
+    },
+    {
+      "type": "ExpansionPanel",
+      "caption": "Kachelofen und offene Raumverbindungen (Analyse)",
+      "items": [
+        {
+          "type": "Label",
+          "caption": "Bekannte Anlage: Kachelofen EG Gang / Wohnzimmer / Küche; offene Verbindung Küche–Wintergarten. Zeitlich gemeinsame Erwärmung wird nur als vermutete Aufheizphase ausgewertet."
+        },
+        {
+          "type": "ValidationTextBox",
+          "name": "HeatTopology",
+          "caption": "Eigene Wärmeverbund-Konfiguration (JSON; leer = bekannte Anlage automatisch, {} = keine Gruppen)"
+        },
+        {
+          "type": "Label",
+          "caption": "Format: {\"Stoves\":[{\"Name\":\"Kachelofen\",\"Rooms\":[\"Raum A\",\"Raum B\"]}],\"OpenConnections\":[{\"From\":\"Raum A\",\"To\":\"Raum C\"}]}. Keine zusätzlichen Aktoren oder Schreibbefehle."
+        }
+      ]
     },
     {
       "type": "ExpansionPanel",
@@ -977,6 +996,90 @@
           "name": "State",
           "caption": "Messqualität",
           "width": "200px",
+          "save": false
+        }
+      ],
+      "values": []
+    },
+    {
+      "type": "List",
+      "name": "StoveCandidateTable",
+      "caption": "Vermutete Kachelofen-Aufheizphasen (Archiv, keine bestätigte Anzündzeit)",
+      "rowCount": 8,
+      "add": false,
+      "delete": false,
+      "loadValuesFromConfiguration": false,
+      "columns": [
+        {
+          "name": "Name",
+          "caption": "Wärmequelle",
+          "width": "190px",
+          "save": false
+        },
+        {
+          "name": "From",
+          "caption": "Beobachtung von",
+          "width": "210px",
+          "save": false
+        },
+        {
+          "name": "To",
+          "caption": "bis",
+          "width": "210px",
+          "save": false
+        },
+        {
+          "name": "Rooms",
+          "caption": "Temperaturanstieg in Räumen",
+          "width": "360px",
+          "save": false
+        },
+        {
+          "name": "Light",
+          "caption": "Lichtkontext",
+          "width": "180px",
+          "save": false
+        }
+      ],
+      "values": []
+    },
+    {
+      "type": "List",
+      "name": "HeatRoomReviewTable",
+      "caption": "Warme Räume ohne Heizanforderung – belegte Stunden gegen tatsächlichen Sollwert",
+      "rowCount": 8,
+      "add": false,
+      "delete": false,
+      "loadValuesFromConfiguration": false,
+      "columns": [
+        {
+          "name": "Room",
+          "caption": "Raum",
+          "width": "190px",
+          "save": false
+        },
+        {
+          "name": "Context",
+          "caption": "Bekannter Wärmeverbund",
+          "width": "225px",
+          "save": false
+        },
+        {
+          "name": "WarmHours",
+          "caption": "Über Soll +0,5 K bei 0 %",
+          "width": "150px",
+          "save": false
+        },
+        {
+          "name": "Longest",
+          "caption": "Längste Phase (h)",
+          "width": "135px",
+          "save": false
+        },
+        {
+          "name": "State",
+          "caption": "Aktuell",
+          "width": "275px",
           "save": false
         }
       ],

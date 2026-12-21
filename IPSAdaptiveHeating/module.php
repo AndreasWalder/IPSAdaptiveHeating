@@ -14,6 +14,7 @@ require_once __DIR__.'/../libs/PlantSignals.php';
 require_once __DIR__.'/../libs/PlantSchema.php';
 require_once __DIR__.'/../libs/Environment.php';
 require_once __DIR__.'/../libs/LongDiagnostics.php';
+require_once __DIR__.'/../libs/HeatContext.php';
 
 class IPSAdaptiveHeating extends IPSModuleStrict
 {
@@ -30,6 +31,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         $this->RegisterPropertyString('PlantSchemaAnimationMode','SVG');
         $this->RegisterPropertyInteger('PlantSchemaInterval',30);
         $this->RegisterPropertyString('PlantSchemaOverrides','[]');
+        $this->RegisterPropertyString('HeatTopology','');
         foreach (IPSAHPlantSchema::PUMPS as $pump) $this->RegisterPropertyString('PlantSchemaDirection'.strtoupper($pump),'CW');
         $this->RegisterPropertyString('RoomProfiles','[]');
         $this->RegisterPropertyString('SchedulePoints','[]');
@@ -83,6 +85,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         try {
             [$p,$s]=$this->config();
             $this->root();
+            IPSAHHeatContext::topology($this->ReadPropertyString('HeatTopology'),false);
             $this->SetTimerInterval('MonitorTimer',$this->ReadPropertyBoolean('Monitor')?300000:0);
             $this->SetTimerInterval('AnalysisTimer',$this->ReadPropertyBoolean('AutoAnalysis')?1800000:0);
             $this->SetValue('Status','Analysemodus – keine KNX-Schreibzugriffe');
@@ -578,7 +581,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                     if ($h['QueryComplete']) $weatherBins[$kind]=IPSAHThermalModel::bins($h['Rows'],$start,$end,0,$v['High']);
                 }
             }
-            $outBins=[]; $flowBins=[];$plantDemandBins=[];$expectedFloorRooms=count(array_filter($profiles,static fn($p)=>($p['Heating']??'')==='Fussboden'));
+            $outBins=[]; $flowBins=[];$plantDemandBins=[];$heatBins=[];$expectedFloorRooms=count(array_filter($profiles,static fn($p)=>($p['Heating']??'')==='Fussboden'));
             if ($history) {
                 $outHistory=$get((int)$central['OutdoorID']['ID']);
                 $flowHistory=$get((int)$central['FlowID']['ID']);
@@ -615,6 +618,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                         foreach ($c[$role]??[] as $candidate) $roomLogging[$role][]=$checkLogging((int)$candidate['ID']);
                     }
                     $tempBins=IPSAHThermalModel::bins($th['Rows'],$start,$end,-10,60);
+                    $heatBins[$name]=['SensorID'=>$sensor,'Temperature'=>$th['QueryComplete']?$tempBins:[]];
                     $recentSeries=IPSAHAdvancedAnalysis::recent($tempBins,$start);
                     if ($p['Heating']!=='Beobachtung') {
                         $targetHistory=$get($targetID);
@@ -623,6 +627,8 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                         $targetStats['BoundaryRecordUsed']=$targetHistory['BoundaryRecordUsed']??false;
                         $targetBins=$targetHistory['QueryComplete']?IPSAHThermalModel::bins($targetHistory['Rows'],$start,$end,7,35):[];
                         $demandBins=IPSAHThermalModel::bins($dh['Rows'],$start,$end,0,100);
+                        $heatBins[$name]['Demand']=$dh['QueryComplete']?$demandBins:[];
+                        $heatBins[$name]['Target']=$targetBins;
                         if ($plant&&$p['Heating']==='Fussboden'&&$demandID>1&&$dh['QueryComplete']) $plantDemandBins[$demandID]=$demandBins;
                         $model=IPSAHThermalModel::build($tempBins,$demandBins,$outBins,$flowBins,$complete);
                         $forecast=IPSAHAdvancedAnalysis::forecast($tempBins,$demandBins,$outBins,$flowBins,$targetBins,$complete);
@@ -722,7 +728,27 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 $row['RoomLightCandidates']=IPSAHLongDiagnostics::live($discovery['RoomLight'][$row['Room']]??[],$end);
             }
             unset($row);
+            // User-confirmed topology for this known plant, or a separately configured override.
+            // No changes to room profiles, stored signatures, heating commands or model training.
+            $topology=IPSAHHeatContext::topology($this->ReadPropertyString('HeatTopology'),(bool)$plant);
+            $heatSignature=IPSAHHeatContext::signature($topology,$rows);
+            $heatLive=IPSAHHeatContext::live($topology,$rows);
+            $heatArchive=[];
+            if ($history) {
+                $heatArchive=IPSAHHeatContext::archive($topology,$rows,$heatBins,$weatherBins['SolarProxy']??$weatherBins['OutdoorLight']??[],$start,$end,$now->getTimezone());
+            } elseif (($previous['HeatContext']['Signature']??null)===$heatSignature) {
+                $heatArchive=$previous['HeatContext']['Archive']??[];
+            }
+            foreach ($rows as &$row) {
+                $room=$row['Room'];$row['HeatContext']=$heatLive[$room];
+                $row['HeatContext']['Archive']=$heatArchive['RoomOverheating'][$room]??[];
+                if ($row['HeatContext']['LiveState']==='WarmWithoutDemandKnownHeatContext'||!empty($row['HeatContext']['Archive']['PersistentIndication'])) {
+                    $row['HeatContext']['Recommendation']='Fremdwärme bzw. Wärmeübertragung und Ventil-/Messzustand prüfen; keine automatische Absenkung aufgrund dieser Beobachtung.';
+                }
+            }
+            unset($row);
             $report=['At'=>$now->format(DATE_ATOM),'ArchiveAt'=>$archiveAt,'Start'=>$start,'End'=>$end,'Central'=>$central,'Rooms'=>$rows,'LiveScheduleAudit'=>$liveSchedules['Audit'],'LiveScheduleWarnings'=>$liveSchedules['Warnings'],'AutomaticWeeklyDraft'=>$weekly,'ArchiveChecklist'=>IPSAHAdvancedAnalysis::archiveChecklist($rows,$central),'WriteEnabled'=>false];
+            $report['HeatContext']=['Topology'=>$topology,'Signature'=>$heatSignature,'ArchiveAt'=>$heatArchive?($history?$archiveAt:($previous['HeatContext']['ArchiveAt']??null)):null,'Archive'=>$heatArchive,'WriteEnabled'=>false];
             if ($history) {
                 $signature=hash('sha256',$this->json(['Root'=>$this->ReadPropertyInteger('RootID'),'LearningStart'=>$learningStart,
                     'RoomIDs'=>array_map(static fn($v)=>array_intersect_key($v,array_fill_keys(['Room','SensorID','DemandID','TargetID'],true)),$rows),
@@ -809,7 +835,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 $signalSignature=hash('sha256',$this->json(array_map(static fn($v)=>array_intersect_key($v,array_fill_keys(['State','ID','InstanceID','Multiplier'],true)),$signals)));
                 $plantSignature=hash('sha256',$this->json([$plant,$central['OutdoorID']['ID'],$central['FlowID']['ID'],$central['FlowTargetID']['ID'],$central['PumpID']['ID'],$profiles,$points,
                     array_map(static fn($v)=>array_intersect_key($v,array_fill_keys(['Room','SensorID','DemandID','TargetID'],true)),$rows),
-                    array_column($extra,'SourceMatched'),$learningStart]));
+                    array_column($extra,'SourceMatched'),$learningStart,$heatSignature]));
                 if ($history) {
                     $energyID=!empty($extra['StationEnergyKWh']['SourceMatched'])?(int)$extra['StationEnergyKWh']['ID']:0;
                     $tankID=!empty($extra['TankTemperatureC']['SourceMatched'])?(int)$extra['TankTemperatureC']['ID']:0;
@@ -881,19 +907,27 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                         $energyCache=['Key'=>$energyKey,'ComputedAt'=>$end,'MeterReachedEnd'=>$longMeterEnd===$longEnd,'Data'=>$longData];
                         $this->WriteAttributeString('PlantEnergyCache',IPSAHDiagnosticReport::encode($energyCache));
                     }
-                    $lowHours=$associations['DemandGroups']['AllNoDemand']['Hours']+$associations['DemandGroups']['MeanBelow5Percent']['Hours'];
+                    // Shared-stove/open-room comfort and low demand may be caused by external heat.
+                    // Exclude them from positive heating-curve evidence, but retain every
+                    // room in overall plant/demand statistics and in under-temperature checks.
+                    $affected=IPSAHHeatContext::affectedRooms($topology);
+                    $studyProfiles=array_values(array_filter($profiles,static fn($p)=>($p['Heating']??'')==='Fussboden'&&!in_array($p['Room'],$affected,true)));
+                    $studyRoomNames=array_column($studyProfiles,'Room');$studyBins=[];
+                    foreach ($rows as $room) if (in_array($room['Room'],$studyRoomNames,true)&&isset($plantDemandBins[$room['DemandID']])) $studyBins[$room['DemandID']]=$plantDemandBins[$room['DemandID']];
+                    $studyDemand=IPSAHPlantDiagnostics::demand($studyBins,count($studyProfiles));
+                    $lowHours=count(array_filter($studyDemand,static fn($d)=>$d['Mean']<5));
                     $comfortOK=true;$comfortRooms=0;
                     foreach ($rows as $room) {
                         $ref=$room['HistoricalComfortReference']??[];$period=$ref['Periods']['Day']??[];
                         if (($room['AutomaticWeeklyPlan']['DayTarget']??null)===null) continue;
-                        $comfortRooms++;
+                        if (!in_array($room['Room'],$affected,true)) $comfortRooms++;
                         if (($period['Hours']??0)<96||($period['BelowPercent']??100)>10||(($ref['MinimumObservedHours']??0)>0&&($ref['HourlyMeansBelowMinimum']??0)>0.1*$ref['MinimumObservedHours'])) $comfortOK=false;
                     }
                     $currentStudy=['WeatherBands'=>array_map(static fn($v)=>['OutdoorFromC'=>$v['OutdoorFromC'],'Hours'=>$v['Hours']],$associations['OutdoorBands']),'Start'=>$start,'End'=>$end,'Signature'=>$plantSignature,'OutdoorMeanC'=>$central['OutdoorID']['Stats']['Mean']??null,
                         'FlowMeanC'=>$central['FlowID']['Stats']['Mean']??null,'StationEnergyKWh'=>$energy['Period']['EnergyKWh'],
-                        'DemandCoveredHours'=>$associations['AllRoomPairedHours'],'LowDemandHours'=>$lowHours,'ComfortRooms'=>$comfortRooms,
-                        'CoverageOK'=>$mapped&&$associations['AllRoomPairedHours']>=152&&count($outBins)>=152&&count($flowBins)>=152,
-                        'LowDemandEvidence'=>$lowHours>=0.75*max(1,$associations['AllRoomPairedHours']),
+                        'DemandCoveredHours'=>count($studyDemand),'LowDemandHours'=>$lowHours,'ComfortRooms'=>$comfortRooms,'KnownExternalHeatContextRooms'=>$affected,'StudyFloorRoomCount'=>count($studyProfiles),
+                        'CoverageOK'=>$mapped&&$associations['AllRoomPairedHours']>=152&&count($studyDemand)>=152&&count($outBins)>=152&&count($flowBins)>=152,
+                        'LowDemandEvidence'=>$lowHours>=0.75*max(1,count($studyDemand)),
                         'ComfortEvidence'=>$comfortRooms>0&&$comfortOK&&($spikes['EpisodeCount']??1)===0];
                     $study=IPSAHPlantDiagnostics::study(json_decode($this->ReadAttributeString('PlantStudySnapshots'),true)?:[],$currentStudy,$now->getTimezone());
                     $this->WriteAttributeString('PlantStudySnapshots',IPSAHDiagnosticReport::encode($study['Stored']));
@@ -903,7 +937,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 } elseif (($previous['Danfoss']['ExtendedAnalysis']['Signature']??null)===$plantSignature) {
                     $report['Danfoss']['ExtendedAnalysis']=$previous['Danfoss']['ExtendedAnalysis'];
                     if (($report['Danfoss']['ExtendedAnalysis']['SignalSignature']??null)!==$signalSignature) {
-                        unset($report['Danfoss']['ExtendedAnalysis']['FlowEpisodes']['AllEpisodeDistribution']['SignalExposure'],$report['Danfoss']['ExtendedAnalysis']['FlowEpisodes']['AllEpisodeDistribution']['ModeTransitionAssociations'],$report['Danfoss']['ExtendedAnalysis']['FlowEpisodes']['AllEpisodeDistribution']['PeakSignalSummary']);
+                        unset($report['Danfoss']['ExtendedAnalysis']['FlowEpisodes']['ContextComparison'],$report['Danfoss']['ExtendedAnalysis']['FlowEpisodes']['AllEpisodeDistribution']['SignalExposure'],$report['Danfoss']['ExtendedAnalysis']['FlowEpisodes']['AllEpisodeDistribution']['ModeTransitionAssociations'],$report['Danfoss']['ExtendedAnalysis']['FlowEpisodes']['AllEpisodeDistribution']['PeakSignalSummary']);
                         foreach ($report['Danfoss']['ExtendedAnalysis']['FlowEpisodes']['Episodes']??[] as $i=>$episode) unset($report['Danfoss']['ExtendedAnalysis']['FlowEpisodes']['Episodes'][$i]['SignalsAtPeak']);
                     }
                     foreach ($report['Danfoss']['ExtendedAnalysis']['ContextArchiveSources']??[] as $role=>$log) if (($log['State']??'Enabled')!=='Enabled'&&($log['VariableID']??0)>1) $report['ArchiveChecklist'][]=array_merge($log,['Room'=>'Zentral','Role'=>$role]);
@@ -931,15 +965,25 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             if (($extended['FlowEpisodes']['OscillationCandidates']['PatternCount']??0)>0) $report['PrioritizedIssues'][]=['Priority'=>'Medium','Scope'=>'Danfoss','Code'=>'REPEATED_FLOW_DEVIATIONS','Detail'=>'Wiederholt alternierende Vorlauf-Ist/Soll-Abweichungen beobachtet. Reglerverhalten und Signalwechsel vergleichen; kein Defektnachweis.'];
             if (($extended['Associations']['NoDemandWarmFlowPumpOnHours']??0)>=12) $report['PrioritizedIssues'][]=['Priority'=>'Medium','Scope'=>'Danfoss','Code'=>'WARM_FLOW_NO_DEMAND','Detail'=>'Warmer Vorlauf und aktive Pumpe bei gleichzeitig sehr geringer Stellgröße aller erfassten Räume; hydraulische/energetische Bedeutung offen. Dauerbetrieb allein ist kein Fehler.'];
             foreach ($rows as $row) {
+                $heat=$row['HeatContext']??[];$persistent=$heat['Archive']['PersistentIndication']??false;
+                if ($persistent) {
+                    $known=!empty($heat['SharedStoves'])||!empty($heat['OpenNeighbours']);
+                    $report['PrioritizedIssues'][]=['Priority'=>$known?'Info':'Medium','Scope'=>$row['Room'],'Code'=>$known?'WARM_WITHOUT_DEMAND_HEAT_CONTEXT':'WARM_WITHOUT_DEMAND_REVIEW',
+                        'Detail'=>$heat['Archive']['AboveActualTargetHalfKZeroDemandHours'].' belegte Stunden über tatsächlichem Sollwert bei 0 % Anforderung. '.($known?'Bekannter Kachelofen/offener Wärmeverbund; Fremdwärme plausibel, nicht nachgewiesen.':'Wärmeeintrag, Leitungen, Ventil und Sensorzuordnung prüfen; Ursache offen.')];
+                }
                 if ($row['SensorQuality']['ReviewSpread']) $report['PrioritizedIssues'][]=['Priority'=>'Medium','Scope'=>$row['Room'],'Code'=>'SENSOR_SPREAD','Detail'=>'Frische Raumfühler weichen um '.$row['SensorQuality']['SpreadK'].' K voneinander ab.'];
                 if ($row['Humidity']['HighHumidityObservation']===true) $report['PrioritizedIssues'][]=['Priority'=>'Medium','Scope'=>$row['Room'],'Code'=>'HUMIDITY_REVIEW','Detail'=>'Momentane relative Luftfeuchte ab 60 %; Verlauf und Oberflächen prüfen.'];
             }
             $actions=[];
             foreach ($report['PrioritizedIssues'] as $issue) if ($issue['Priority']==='High') $actions[]=$issue;
             foreach ($rows as $row) {
-                if (in_array($row['PersistentComfortState'],['FrequentlyAboveReference','FrequentlyBelowReference'],true)) $actions[]=['Priority'=>'Medium','Scope'=>$row['Room'],'Code'=>$row['PersistentComfortState'],'Detail'=>'Mindestens 75 % der belegten Tagstunden mehr als 0,5 K vom heutigen Planziel in gleicher Richtung entfernt; historische Referenz, kein Regelungstest.'];
+                if (in_array($row['PersistentComfortState'],['FrequentlyAboveReference','FrequentlyBelowReference'],true)) $actions[]=['Priority'=>'Medium','Scope'=>$row['Room'],'Code'=>$row['PersistentComfortState'],'Detail'=>'Mindestens 75 % der belegten Tagstunden mehr als 0,5 K vom heutigen Planziel in gleicher Richtung entfernt; historische Referenz, kein Regelungstest.'.(!empty($row['HeatContext']['SharedStoves'])||!empty($row['HeatContext']['OpenNeighbours'])?' Bekannten Wärmeverbund berücksichtigen.':'')];
             }
             if (($extended['Associations']['NoDemandWarmFlowPumpOnHours']??0)>=12) $actions[]=['Priority'=>'Medium','Scope'=>'Danfoss','Code'=>'WARM_FLOW_NO_DEMAND','Detail'=>'Warmer Vorlauf trotz fehlender Raumheizanforderung beobachten. Kein Nachweis unnötiger Wärmezufuhr oder geschlossener Ventile.'];
+            foreach ($report['HeatContext']['Archive']['StoveCandidates']??[] as $stove) {
+                if (($stove['CandidateEpisodeCount']??0)>0) $actions[]=['Priority'=>'Info','Scope'=>$stove['Name'],'Code'=>'STOVE_WARMING_CANDIDATES','Detail'=>$stove['CandidateEpisodeCount'].' vermutete Aufheizphasen in den Archiven; keine bestätigten Anzündzeitpunkte.'];
+            }
+            foreach ($report['PrioritizedIssues'] as $issue) if (in_array($issue['Code'],['WARM_WITHOUT_DEMAND_REVIEW','WARM_WITHOUT_DEMAND_HEAT_CONTEXT'],true)) $actions[]=$issue;
             if ($extended) $actions[]=['Priority'=>'Info','Scope'=>'Danfoss','Code'=>'HEATING_CURVE_STUDY','Detail'=>$extended['HeatingCurveStudy']['Recommendation']];
             if (!$report['HumidityDiscovery']['RoomsWithHumidity']) $actions[]=['Priority'=>'Info','Scope'=>'Feuchte','Code'=>'NO_FRESH_HUMIDITY','Detail'=>'Keine eindeutig zugeordneten frischen Luftfeuchtewerte; Feuchteschutz nicht beurteilbar.'];
             if ($report['ArchiveChecklist']) $actions[]=['Priority'=>'Medium','Scope'=>'Archiv','Code'=>'ARCHIVE_REVIEW','Detail'=>count($report['ArchiveChecklist']).' relevante Archivzuordnungen prüfen.'];
@@ -1047,6 +1091,16 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                     $relay=$dist['SignalExposure']['Relay5']??[];
                     $html.='<p>Relais 5 EIN (mögliche Ladepumpen-Anforderung): '.$n(isset($relay['OutputOnSeconds'])?$relay['OutputOnSeconds']/3600:null,'h').' · keine bestätigte Ladung oder Pumpenrückmeldung.</p>';
                 }
+                $compare=$sp['ContextComparison']??[];
+                if ($compare) {
+                    $html.='<details open><summary>Vorlaufspitzen im Vergleich zur gesamten belegten Zeit</summary>';
+                    foreach ($compare['SignalComparisons']??[] as $key=>$sig) {
+                        $html.='<p><b>'.$esc($key).'</b> · belegte Zeit '.$n($sig['FlowCoveragePercent'],'%').' · '.$esc($sig['EvidenceState']).'</p>';
+                        foreach ($sig['States'] as $name=>$v) $html.='<div>'.$esc($name).' · '.$n($v['CoveredSeconds']/3600,'h').' · Anteil über Grenze '.$n($v['AboveLimitPercent'],'%').($v['SufficientExposure']?'':' · kurze Beobachtung').'</div>';
+                    }
+                    $tank=$compare['TankEpisodeContext'];
+                    $html.='<p>Speicheranstieg ≥1 K: '.$esc($tank['EpisodesWithRiseAtLeast1K']).' Episoden · ohne signifikanten Anstieg '.$esc($tank['EpisodesWithoutSignificantRise']).' · ohne vollständige Daten '.$esc($tank['EpisodesWithoutCoverage']).'. Keine bestätigte Ursache.</p></details>';
+                }
                 $html.='<p>Wiederkehrende alternierende Sollabweichungen: '.$esc(($osc['State']??'')==='Observed'?$osc['PatternCount']:'–').' Muster (Prüfhinweis).</p>';
                 $html.=$this->energyBars($ex['CompletedCalendarEnergy']??[]);
                 $html.='<p>Warmer Vorlauf und Pumpe bei fehlender Raumheizanforderung: '.$n($asc['NoDemandWarmFlowPumpOnHours'],'h').' (keine direkte Ventilrückmeldung).</p>';
@@ -1058,6 +1112,20 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 $html.='</details>';
             }
         }
+        $heat=$r['HeatContext']??[];$ha=$heat['Archive']??[];
+        if (!empty($heat['Topology']['Stoves'])||!empty($heat['Topology']['OpenConnections'])) {
+            $html.='<h3>Kachelofen &amp; Wärmeverbund</h3><p>Archivstand: '.$esc($heat['ArchiveAt']??'Noch keine Archivanalyse').'</p>';
+            foreach ($heat['Topology']['Stoves']??[] as $stove) $html.='<p><b>'.$esc($stove['Name']).'</b>: '.$esc(implode(', ',$stove['Rooms'])).'</p>';
+            foreach ($ha['StoveCandidates']??[] as $stove) {
+                $html.='<p>Vermutete Aufheizphasen: <b>'.$esc($stove['CandidateEpisodeCount']??'–').'</b> · belegte Vergleichsfenster: '.$esc($stove['ComparableWindows']).'</p>';
+                foreach (array_reverse($stove['Episodes']) as $e) {
+                    $v=[];foreach ($e['Rooms'] as $room) $v[]=$room['Room'].' +'.number_format($room['RiseOver2hK'],2,',','.').' K';
+                    $html.='<div>'.$esc($e['ObservedFrom'].' – '.$e['ObservedThrough']).' · '.$esc(implode(', ',$v)).' · '.$esc($e['LowLightWindows']).' Fenster bei geringer Helligkeit</div>';
+                }
+                $html.='<p style="font-size:12px">'.$esc($stove['Limitation']).'</p>';
+            }
+            foreach ($ha['OpenConnectionAnalysis']??[] as $link) $html.='<p>Offen: '.$esc($link['From'].' ↔ '.$link['To']).' · mittleres Temperaturgefälle '.$n($link['MeanFromMinusToK'],'K').' · gleichzeitig wärmer werdend '.$esc($link['CoWarmingHours']??'–').' Stunden. Keine gemessene Wärmeübertragung.</p>';
+        }
         $comfort=$r['RoomComfortSummary']??[];
         $control=$r['CentralControlSummary']??[];
         $html.='<h3>Raumkomfort</h3><p>Im Bereich ±0,5 K: '.$esc($comfort['WithinHalfK']??'–').' · darüber: '.$esc($comfort['AboveHalfK']??'–').' · darunter: '.$esc($comfort['BelowHalfK']??'–').' · ohne Entwurfsziel: '.$esc($comfort['NoProposedTarget']??'–').' · unklar: '.$esc($comfort['UnknownOrStale']??'–').' · unter Mindestziel: '.$esc($comfort['BelowMinimum']??'–').'</p>';
@@ -1066,7 +1134,9 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         $issues=[];
         foreach ($r['Central'] as $key=>$v) if (($v['SensorCheck']['State']??'')==='ConstantValueReview') $issues[]=$key.': Messwert im Archiv unverändert';
         $conflicts=count(array_filter($r['Rooms'],static fn($row)=>($row['ScheduleAudit']['State']??'')==='LiveScheduleStatusMismatch'));
-        if ($conflicts) $issues[]=$conflicts.' Abweichungen zwischen Originalwochenplan und Status';
+        $constant=count(array_filter($r['Rooms'],static fn($row)=>($row['ScheduleAudit']['ExecutionEvidence']['Classification']??'')==='ConstantPlanDiffers'));
+        if ($constant) $issues[]=$constant.' konstante Wochenpläne mit abweichendem Reglerstatus – kein wiederkehrender Schaltpunkt nachgewiesen';
+        if ($conflicts>$constant) $issues[]=($conflicts-$constant).' weitere Statusabweichungen – zeitabhängigen Schaltpunkt prüfen';
         $html.='<div style="border:1px solid #8886;border-radius:12px;padding:12px"><b>Diagnoseübersicht</b>';
         foreach ($issues as $issue) $html.='<div>'.$esc($issue).'</div>';
         foreach (['PumpID'=>'Pumpe','PumpRequestID'=>'Pumpenanforderung'] as $key=>$label) $html.='<div>'.$esc($label).': '.$n($r['Central'][$key]['Stats']['OnHours']??null,'h').' aktiv im Archivzeitraum</div>';
@@ -1101,6 +1171,11 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 if ($weekly['DayTarget']!==null) $html.='<br>Tag '.$n($weekly['DayTarget'],'°C').' · Nacht '.$n($weekly['NightTarget'],'°C').' · jetzt '.$n($weekly['CurrentTarget'],'°C');
                 $html.='</div>';
             }
+            $heatRoom=$row['HeatContext']??[];
+            if (!empty($heatRoom['SharedStoves'])) $html.='<div style="font-weight:bold;color:#b96b33">Kachelofen: '.$esc(implode(', ',$heatRoom['SharedStoves'])).'</div>';
+            if (!empty($heatRoom['OpenNeighbours'])) $html.='<div>Offen verbunden: '.$esc(implode(', ',$heatRoom['OpenNeighbours'])).'</div>';
+            if (isset($heatRoom['Archive']['AboveActualTargetHalfKZeroDemandHours'])) $html.='<div>Zu warm trotz 0 %: '.$esc($heatRoom['Archive']['AboveActualTargetHalfKZeroDemandHours']).' belegte Stunden (Ist-Reglersoll)</div>';
+            if (str_starts_with($heatRoom['LiveState']??'','WarmWithoutDemand')) $html.='<div>Aktuell Wärme ohne Heizanforderung – Ursache nicht bestätigt</div>';
             $cmp=$row['TargetComparison']??[];
             if (($cmp['RegulatorMinusPlan']??null)!==null) $html.='<div>Regler minus Plan: '.$n($cmp['RegulatorMinusPlan'],'K').'</div>';
             if (!empty($cmp['TemperatureBelowMinimum'])||!empty($cmp['RegulatorBelowMinimum'])) $html.='<div style="font-weight:bold;color:#c06a30">Mindestziel '.$n($cmp['MinimumTarget'],'°C').' nicht erreicht oder Regler-Soll zu niedrig</div>';
