@@ -111,6 +111,17 @@ Weiterhin ausschließlich lesend; keine Änderungen an Danfoss, KNX, Ereignissen
 - Getrennte Beurteilung von Raumkomfort relativ zum Entwurf und zentraler Vorlaufregelung. Balkendarstellung der abgeschlossenen sieben-Tage-Zeiträume und bis zu 28 Kalendertage für den Gesamtstationszähler.
 - Lern- und Studienhistorie bleiben erhalten; unveränderte Kernzuordnungs-Signatur. Keine KNX-/Modbus-Schreibaktionen, keine Rücklauffühlerabhängigkeit und keine automatische Heizkurven-/Sollwertänderung.
 
+## v0.24 – Quellen nach Danfoss-Vollscan
+
+- Automatische Erkennung vorhandener UINT16-Reglerausgänge (P1, P2, P5);
+  Relais 5 steht damit auch der Vorlaufdiagnose zur Verfügung. Die Anlagenschema-
+  Anzeige unterscheidet Reglerausgang und echte Pumpenstatusmeldung.
+- Die Primäranimation und automatisch erkannten M-Bus-Messwerte werden nur
+  bei frischem bestätigtem Standard-Datensatztyp (0–3) und gültiger Zähleradresse
+  freigegeben. Ein fehlender Zählerstatus wird weiterhin als unbekannt angezeigt.
+- P8 bleibt eine manuell zu bestätigende Zuordnung. Kein Rückgriff auf S6.
+  Keine Änderung an Heizungsparametern, Adressinstanzen, Archiven oder Raumplänen.
+
 ## v0.23 – Animiertes Live-Anlagenschema (Fernwärme und Solarthermie)
 
 - Neue eigenständige Webinhalt-Variable **Anlagenschema – Live** im Modulobjekt. Nach Aktualisierung und Übernehmen der Instanzkonfiguration wird sie automatisch angelegt; in Kachelvisualisierung/WebFront als Webinhalt verlinken. Kein zusätzliches Skript oder externer Webserver nötig. Aktualisierung standardmäßig alle 30 Sekunden, konfigurierbar 15–60 Sekunden. Eigener leichter Timer, keine zusätzliche Archivabfrage.

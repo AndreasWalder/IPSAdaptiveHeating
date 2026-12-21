@@ -34,16 +34,23 @@ schemaCheck($sample('p2',true,86399)['Fresh'],'event driven P2 remains known wit
 
 $c=static fn(int $address,int $id,int $type,float $factor,int $gateway=27526,int $write=0,int $fc=4,int $byteOrder=0,bool $active=true)=>[
     'Gateway'=>$gateway,'Active'=>$active,'ID'=>$id,'Config'=>['ReadAddress'=>$address,'ReadFunctionCode'=>$fc,'WriteFunctionCode'=>$write,'ByteOrder'=>$byteOrder,'DataType'=>$type,'Factor'=>$factor]];
-$r=IPSAHPlantSchema::resolveModbus([$c(6007,101,3,0.0),$c(6009,102,3,0.1),$c(4005,103,4,0.0),$c(4009,104,5,0.01),$c(3995,105,5,0.01),$c(6005,106,5,0.01,12345)],27526);
+$r=IPSAHPlantSchema::resolveModbus([$c(6007,101,3,0.0),$c(6009,102,3,0.1),$c(4005,103,2,0.0),$c(4009,104,5,0.01),$c(3995,105,5,0.01),$c(6005,106,5,0.01,12345)],27526);
 schemaCheck(IPSAHPlantSchema::reading('primary_flow',$r['primary_flow'],3030,$now,$now)['Value']===303.0,'meter raw / 10');
 schemaCheck(IPSAHPlantSchema::reading('primary_power',$r['primary_power'],18.3,$now,$now)['Value']===18.3,'already scaled value');
 schemaCheck($r['p1']['State']==='Matched'&&$r['p5']['State']==='ConfigurationReview'&&$r['primary_vl']['State']==='MissingSource','wrong scaling/gateway excluded');
 schemaCheck(IPSAHPlantSchema::resolveModbus([$c(6007,101,3,0.1),$c(6007,102,3,0.1)],27526)['primary_flow']['State']==='AmbiguousSource','duplicate register refused');
+$native=['primary_flow'=>$sample('primary_flow',38,0,['Kind'=>'Modbus']),'meter_address'=>$sample('meter_address',1),'meter_type'=>$sample('meter_type',0)];
+schemaCheck($anim($native)['pri_flow']==='measured','verified type 0 and address 1 permit meter flow');
+$native['meter_type']=$sample('meter_type',4);
+schemaCheck($state($native)['Signals']['primary_flow']['State']==='MeterLayoutReview','unknown meter layout cannot animate');
+unset($native['meter_type']);
+schemaCheck($anim($native)['pri_flow']==='','missing layout cannot animate');
+schemaCheck(IPSAHPlantSchema::resolveModbus([$c(4005,103,4,0.0)],27526)['p1']['State']==='ConfigurationReview','unsupported datatype refused');
 schemaCheck(IPSAHPlantSchema::resolveModbus([$c(6007,101,5,0.1)],27526)['primary_flow']['State']==='ConfigurationReview','wrong datatype refused');
-schemaCheck(IPSAHPlantSchema::resolveModbus([$c(4005,103,4,0.0,27526,6)],27526)['p1']['State']==='ConfigurationReview','writable register not taken automatically');
-schemaCheck(IPSAHPlantSchema::resolveModbus([$c(4005,103,4,0.0,27526,0,4,1)],27526)['p1']['State']==='ConfigurationReview','byte order rejected');
-schemaCheck(IPSAHPlantSchema::resolveModbus([$c(4005,103,4,0.0,27526,0,3)],27526)['p1']['State']==='ConfigurationReview','FC03 not assumed FC04');
-schemaCheck(IPSAHPlantSchema::resolveModbus([$c(4005,103,4,0.0,27526,0,4,0,false)],27526)['p1']['State']==='ConfigurationReview','inactive instance');
+schemaCheck(IPSAHPlantSchema::resolveModbus([$c(4005,103,2,0.0,27526,6)],27526)['p1']['State']==='ConfigurationReview','writable register not taken automatically');
+schemaCheck(IPSAHPlantSchema::resolveModbus([$c(4005,103,2,0.0,27526,0,4,1)],27526)['p1']['State']==='ConfigurationReview','byte order rejected');
+schemaCheck(IPSAHPlantSchema::resolveModbus([$c(4005,103,2,0.0,27526,0,3)],27526)['p1']['State']==='ConfigurationReview','FC03 not assumed FC04');
+schemaCheck(IPSAHPlantSchema::resolveModbus([$c(4005,103,2,0.0,27526,0,4,0,false)],27526)['p1']['State']==='ConfigurationReview','inactive instance');
 schemaCheck(IPSAHPlantSchema::overrides('[{"Signal":"p8","VariableID":12345},{"Signal":"p1","VariableID":0}]')===['p8'=>12345,'p1'=>0],'explicit mapping/disable');
 foreach (['[{"Signal":"s4","VariableID":24303}]','[{"Signal":"p8","VariableID":123},{"Signal":"p8","VariableID":456}]','[{"Signal":"p8","VariableID":123},{"Signal":"p1","VariableID":123}]','[{"Signal":"unknown","VariableID":123}]','{}','[{"Signal":"p8","VariableID":"123"}]'] as $bad) {
     $rejected=false;try {IPSAHPlantSchema::overrides($bad);} catch(Throwable $e) {$rejected=true;}

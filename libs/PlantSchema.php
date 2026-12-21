@@ -37,6 +37,8 @@ final class IPSAHPlantSchema
             'primary_rl'=>$t('Fernwärme Primär-Rücklauf',-20,150),
             'primary_flow'=>['Fernwärme Durchfluss',0,100000,'l/h',1,false,300],
             'primary_power'=>['Fernwärme Leistung',0,10000,'kW',1,false,300],
+            'meter_address'=>['M-Bus Zähleradresse',0,255,'',0,false,300],
+            'meter_type'=>['M-Bus Datensatztyp',0,4,'',0,false,300],
             'meter_status'=>['M-Bus Zählerstatus',0,65535,'',0,false,300],
             'm1_position'=>['M1 geschätzte Position',0,100,'%',0,false,300],
             'm2_position'=>['M2 geschätzte Position',0,100,'%',0,false,300],
@@ -72,9 +74,10 @@ final class IPSAHPlantSchema
         return [
             'primary_vl'=>[6005,[5],100], 'primary_rl'=>[6006,[5],100],
             'primary_flow'=>[6007,[3],10], 'primary_power'=>[6009,[3],10],
-            'meter_status'=>[6004,[4,5],1], 'm1_position'=>[3994,[5],100],
-            'm2_position'=>[3995,[5],100], 'p1'=>[4005,[4,5],1],
-            'p2'=>[4006,[4,5],1], 'p5'=>[4009,[4,5],1]
+            'meter_address'=>[5999,[2,5],1], 'meter_type'=>[6000,[2,5],1],
+            'meter_status'=>[6004,[2,5],1], 'm1_position'=>[3994,[5],100],
+            'm2_position'=>[3995,[5],100], 'p1'=>[4005,[2,5],1],
+            'p2'=>[4006,[2,5],1], 'p5'=>[4009,[2,5],1]
             // P8 not assigned: the ECA32 output wiring is unconfirmed.
         ];
     }
@@ -132,7 +135,7 @@ final class IPSAHPlantSchema
         if ($updated===null||$updated<=0||$updated>$now||$now-$updated>$s['MaxAge']) {$s['State']='Stale';return $s;}
         if (!is_int($raw)&&!is_float($raw)&&!($binary&&is_bool($raw))) {$s['State']='InvalidValue';return $s;}
         $v=(float)$raw*(float)$s['Multiplier'];
-        if (!is_finite($v)||$v<$lo||$v>$hi||($binary&&$v!==0.0&&$v!==1.0)||($key==='meter_status'&&floor($v)!==$v)) {
+        if (!is_finite($v)||$v<$lo||$v>$hi||($binary&&$v!==0.0&&$v!==1.0)||(in_array($key,['meter_address','meter_type','meter_status'],true)&&floor($v)!==$v)) {
             $s['State']='InvalidValue';return $s;
         }
         $s['Value']=$v;$s['Fresh']=true;$s['State']='Available';
@@ -147,6 +150,19 @@ final class IPSAHPlantSchema
             if (!isset($signals[$key])) $signals[$key]=self::reading($key,[],null,null,$now);
         }
         $meter=$signals['meter_status'];
+        // Native meter values need a known active standard data layout; the
+        // alternative layout (type 4) has different registers. Missing status
+        // is not a verified OK status. Manual, pre-scaled overrides retain
+        // their explicitly selected meaning.
+        $address=$signals['meter_address'];$type=$signals['meter_type'];
+        $layout=!empty($address['Fresh'])&&!empty($type['Fresh'])&&$address['Value']<255&&in_array((int)$type['Value'],[0,1,2,3],true);
+        if (!$layout) {
+            foreach (['primary_vl','primary_rl','primary_flow','primary_power'] as $key) {
+                if (($signals[$key]['Kind']??'')==='Modbus'&&!empty($signals[$key]['Fresh'])) {
+                    $signals[$key]['Fresh']=false;$signals[$key]['Value']=null;$signals[$key]['State']='MeterLayoutReview';
+                }
+            }
+        }
         if (!empty($meter['Fresh'])&&$meter['Value']!==0.0) {
             foreach (['primary_vl','primary_rl','primary_flow','primary_power','energy'] as $key) {
                 $signals[$key]['Fresh']=false;$signals[$key]['Value']=null;$signals[$key]['State']='MeterStatusReview';
@@ -169,6 +185,7 @@ final class IPSAHPlantSchema
             $active=$on($key);
             $tokens[$key]=($v($key)===null?'unknown':($active?'running':'stopped')).' '.$direction;
             $tokens[$key.'_label']=$v($key)===null?($signals[$key]['State']==='Stale'?'Meldung alt':'Unbekannt'):($active?'EIN-Meldung':'AUS-Meldung');
+            if (($signals[$key]['Kind']??'')==='Modbus'&&$v($key)!==null) $tokens[$key.'_label']=$active?'Ausgang EIN':'Ausgang AUS';
         }
         foreach (['v3','v4'] as $key) $tokens[$key]=$v($key)===null?'unknown':($on($key)?'open':'off-valve');
         $tokens['pri_flow']=$v('primary_flow')!==null&&$v('primary_flow')>0?'measured':'';
@@ -187,7 +204,7 @@ final class IPSAHPlantSchema
         $tokens['mode']='IP-Symcon · '.date('d.m.Y H:i:s',$now);
         $tokens['source']='Lesend · '.$available.'/'.count($specs).' gültige Quellen · alle '.$interval.' s. Zählerstatus: '
             .($v('meter_status')===null?'unbekannt':($v('meter_status')===0.0?'OK':'Prüfen'))
-            .'. Fehlende, alte oder nicht plausible Quellen: '.($missing?implode(', ',$missing):'keine').'.';
+            .'. Zählerlayout: '.($layout?'Typ '.(int)$type['Value'].' / Adresse '.(int)$address['Value']:'nicht bestätigt').'. Fehlende, alte oder nicht plausible Quellen: '.($missing?implode(', ',$missing):'keine').'.';
         $tokens['controls']='';
         return ['At'=>date(DATE_ATOM,$now),'ValidSignals'=>$available,'TotalSignals'=>count($specs),'Signals'=>$signals,
             'Animation'=>array_intersect_key($tokens,array_flip(array_merge(self::PUMPS,['pri_flow','sec_flow','fbh_flow','ww_flow','circ_flow','bal_flow','east_flow','west_flow','roof_flow','solar_common']))),

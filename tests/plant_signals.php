@@ -9,6 +9,8 @@ $s=IPSAHPlantSignals::resolve([$c(3994,12345,0),$c(3995,23456,0.01),$c(4201,3456
 sigcheck(IPSAHPlantSignals::value($s['M1Position'],3365)===33.65,'raw /100');
 sigcheck(IPSAHPlantSignals::value($s['M2Position'],33.65)===33.65,'scaled value no second divisor');
 sigcheck($s['Relay5']['State']==='ConfigurationReview'&&$s['MasterStatus']['State']==='MissingSource','wrong scaling/gateway excluded');
+$relay=$c(4009,45678,0);$relay['Config']['DataType']=2;
+sigcheck(IPSAHPlantSignals::value(IPSAHPlantSignals::resolve([$relay])['Relay5'],1)===1.0,'UINT16 relay accepted');
 sigcheck(IPSAHPlantSignals::value($s['DHWMode'],2)===2.0&&IPSAHPlantSignals::value($s['DHWStatus'],6)===null,'status code bounds');
 sigcheck(IPSAHPlantSignals::resolve([$c(3994,12345,0),$c(3994,99999,0)])['M1Position']['State']==='AmbiguousSource','duplicate sources rejected');
 $tz=new DateTimeZone('Europe/Vienna');

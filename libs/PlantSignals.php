@@ -35,7 +35,7 @@ final class IPSAHPlantSignals
                 $expected=1/$div;
                 // IPS raw/no-factor or the exact expected multiplier; reject all other scales.
                 if (!is_numeric($factor)||(!in_array((float)$factor,[0.0,1.0,$expected],true))||
-                    (int)($cfg['ByteOrder']??-1)!==0||!in_array($cfg['DataType']??null,$div===100?[5]:[4,5],true)) $s['State']='ConfigurationReview';
+                    (int)($cfg['ByteOrder']??-1)!==0||!in_array($cfg['DataType']??null,$div===100?[5]:[2,5],true)) $s['State']='ConfigurationReview';
                 elseif (($c['ID']??0)<=1) $s['State']='MissingVariable';
                 else {$s['State']='Matched';$s['ID']=$c['ID'];$s['Multiplier']=((float)$factor===0.0||(float)$factor===1.0)?$expected:1.0;}
             }
