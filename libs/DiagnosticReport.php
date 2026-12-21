@@ -3,6 +3,11 @@ declare(strict_types=1);
 
 final class IPSAHDiagnosticReport
 {
+    // Symcon string variables have a 1 MiB limit. Leave room for internal transport.
+    public const STORAGE_LIMIT = 1000000;
+    private const DOWNLOAD_LIMIT = 1000000;
+    private const MAX_UNPACKED = 33554432;
+    private const PACKED_SCHEMA = 'IPSAdaptiveHeating.CompressedJSON';
     public static function build(array $analysis,array $mapping,array $profiles,array $points,array $preview,array $settings,string $status): array
     {
         // Explicit configuration allowlist: no complete system/instance backups, credentials or scripts.
@@ -61,7 +66,7 @@ final class IPSAHDiagnosticReport
                 $warnings[]=['Room'=>$room['Room'],'Code'=>'MAPPING_REVIEW','Detail'=>$issue];
             }
         }
-        return ['SchemaVersion'=>1,'Module'=>'IPSAdaptiveHeating','ModuleVersion'=>'0.23','GeneratedAt'=>$analysis['At'],
+        return ['SchemaVersion'=>1,'Module'=>'IPSAdaptiveHeating','ModuleVersion'=>'0.26','GeneratedAt'=>$analysis['At'],
             'Status'=>$status,'WriteEnabled'=>false,
             'Summary'=>['AnalyzedRooms'=>count($analysis['Rooms']),'HeatedRooms'=>$heated,'MonitoredRooms'=>$monitored,
                 'ConfiguredRooms'=>count($profiles),'SchedulePoints'=>count($points),'ScheduleConflicts'=>$conflicts,'Warnings'=>count($warnings),'ThermalModelQuality'=>$quality,'RoomVariablesLoggingNotEnabled'=>count($disabled),'ForecastValidationStates'=>$forecastStates,'LiveScheduleStates'=>$scheduleStates,'SelectedModelsByHorizon'=>$selectedModels,'ArchiveChecklistCount'=>count($analysis['ArchiveChecklist']??[]),'AutomaticWeeklyDraftPoints'=>count($analysis['AutomaticWeeklyDraft']['Points']??[]),'LearningStoredDays'=>$analysis['LearningProgress']['StoredDays']??0,'LearningComparisonWindows'=>$analysis['LearningProgress']['ComparableWindows']??0,'PrioritizedIssueCount'=>count($analysis['PrioritizedIssues']??[]),'RoomsWithHumidity'=>$analysis['HumidityDiscovery']['RoomsWithHumidity']??0,'RoomLightRooms'=>$analysis['EnvironmentalDiscovery']['RoomLightRooms']??0,'ActionOverviewCount'=>count($analysis['ActionOverview']??[]),'ReturnSensorState'=>$analysis['CentralDiagnostics']['ReturnSensorState']??'Unknown','PlantFlowEpisodes'=>$analysis['Danfoss']['ExtendedAnalysis']['FlowEpisodes']['EpisodeCount']??null,'StationEnergyWindowKWh'=>$analysis['Danfoss']['ExtendedAnalysis']['StationEnergy']['Period']['EnergyKWh']??null,'StationEnergyWindowHours'=>$analysis['Danfoss']['ExtendedAnalysis']['StationEnergy']['WindowHours']??null,'PlantIndependentWeeks'=>$analysis['Danfoss']['ExtendedAnalysis']['HeatingCurveStudy']['IndependentCoveredWeeks']??0],
@@ -75,13 +80,69 @@ final class IPSAHDiagnosticReport
         return json_encode($report,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_INVALID_UTF8_SUBSTITUTE|JSON_PRESERVE_ZERO_FRACTION|JSON_THROW_ON_ERROR);
     }
 
+    /** Bound every status-string write before it reaches Symcon. */
+    public static function bounded(string $value,string $label): string
+    {
+        if (strlen($value)>self::STORAGE_LIMIT) {
+            throw new LengthException($label.': '.strlen($value).' Bytes – zu groß für die Symcon-Variable; bisheriger Bericht bleibt erhalten.');
+        }
+        return $value;
+    }
+
+    private static function pack(string $json,string $kind): string
+    {
+        if (strlen($json)>self::MAX_UNPACKED||!function_exists('gzencode')) {
+            throw new LengthException($kind.': JSON zu groß; verlustfreie Komprimierung nicht verfügbar oder Größenlimit erreicht.');
+        }
+        $compressed=gzencode($json,6);
+        if ($compressed===false) throw new RuntimeException($kind.': JSON-Komprimierung fehlgeschlagen.');
+        // Valid JSON file, losslessly recoverable, no data omitted or truncated.
+        return self::encode(['Schema'=>self::PACKED_SCHEMA,'SchemaVersion'=>1,'Kind'=>$kind,'Encoding'=>'gzip+base64',
+            'OriginalBytes'=>strlen($json),'SHA256'=>hash('sha256',$json),'Payload'=>base64_encode($compressed)]);
+    }
+
+    /** Normal reports remain plain JSON; oversized reports are stored losslessly. */
+    public static function forStorage(string $json,string $kind): string
+    {
+        if (strlen($json)<=self::STORAGE_LIMIT) return $json;
+        return self::bounded(self::pack($json,$kind),$kind.' (komprimiert)');
+    }
+
+    /** Accept legacy/ordinary JSON and verified compressed storage transparently. */
+    public static function decodeStored(string $value): array
+    {
+        if ($value==='') return [];
+        $data=json_decode($value,true,512,JSON_THROW_ON_ERROR);
+        if (!is_array($data)) throw new RuntimeException('JSON-Bericht ungültig.');
+        if (($data['Schema']??null)!==self::PACKED_SCHEMA) return $data;
+        $size=$data['OriginalBytes']??null;
+        if (($data['SchemaVersion']??null)!==1||($data['Encoding']??null)!=='gzip+base64'||
+            !is_int($size)||$size<=0||$size>self::MAX_UNPACKED||!is_string($data['Payload']??null)||
+            !is_string($data['SHA256']??null)||!function_exists('gzdecode')) throw new RuntimeException('Komprimierter JSON-Bericht ungültig.');
+        $compressed=base64_decode($data['Payload'],true);
+        if ($compressed===false) throw new RuntimeException('Komprimierter JSON-Bericht enthält ungültige Daten.');
+        // Corruption is a report error, not a PHP warning in the timer.
+        $json=@gzdecode($compressed,$size+1);
+        if ($json===false||strlen($json)!==$size||!hash_equals($data['SHA256'],hash('sha256',$json)))
+            throw new RuntimeException('Komprimierter JSON-Bericht: Integritätsprüfung fehlgeschlagen.');
+        $result=json_decode($json,true,512,JSON_THROW_ON_ERROR);
+        if (!is_array($result)) throw new RuntimeException('JSON-Bericht ungültig.');
+        return $result;
+    }
+
     public static function dataUrl(string $json): string
     {
         // Leave headroom below the console's 1 MiB output buffer.
         $prefix='data:application/json;base64,';
-        if (strlen($prefix)+4*(int)ceil(strlen($json)/3)>1000000) {
-            throw new LengthException('Gesamtanalyse zu groß für den Konsolendownload. Der vollständige JSON-Bericht steht in der Variable „Gesamtanalyse für ChatGPT (JSON)“.');
+        if (strlen($prefix)+4*(int)ceil(strlen($json)/3)>self::DOWNLOAD_LIMIT) {
+            throw new LengthException('Gesamtanalyse zu groß für den Konsolendownload. Bitte die Variable „Gesamtanalyse für ChatGPT (JSON)“ kopieren.');
         }
         return $prefix.base64_encode($json);
+    }
+
+    public static function downloadUrl(string $json): string
+    {
+        try { return self::dataUrl($json); }
+        catch (LengthException $e) { return self::dataUrl(self::pack($json,'DiagnosticReport')); }
     }
 }

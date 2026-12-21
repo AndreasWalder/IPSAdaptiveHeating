@@ -12,6 +12,7 @@ $profiles=[['Room'=>'Example','Floor'=>'Fliesen','WarmDay'=>true,'Password'=>'ne
 $points=[['Room'=>'Example','Day'=>7,'Time'=>'00:00','Mode'=>'Standby','Target'=>22]];
 $preview=['At'=>$at,'Rooms'=>[],'WriteEnabled'=>false];
 $r=IPSAHDiagnosticReport::build($analysis,$mapping,$profiles,$points,$preview,['RootID'=>12,'ApiKey'=>'never-export'],'OK');
+ensure($r['ModuleVersion']==='0.26','Current module version');
 ensure($r['GeneratedAt']===$at&&$r['SchedulePreview']['At']===$at,'Timestamp mismatch');
 ensure($r['Summary']['HeatedRooms']===1&&$r['Summary']['MonitoredRooms']===1,'Room count');
 ensure($r['Summary']['ScheduleConflicts']===1&&$r['Summary']['Warnings']===4,'Diagnostics count');

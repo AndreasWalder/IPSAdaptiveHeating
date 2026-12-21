@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.25 · Danfoss-Vollscan integriert, animiertes Live-Anlagenschema, Danfoss-/Solar-Werte, Vorlauf- und Wochenplandiagnose. Keine KNX-/Modbus-Ansteuerung."
+      "caption": "V0.26 · Sichere JSON-Ausgabe, Danfoss-Vollscan integriert, animiertes Live-Anlagenschema, Danfoss-/Solar-Werte, Vorlauf- und Wochenplandiagnose. Keine KNX-/Modbus-Ansteuerung."
     },
     {
       "type": "SelectObject",

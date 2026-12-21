@@ -58,7 +58,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         try {
             [$profiles,$points]=$this->config();
             $weekly=IPSAHWeeklyDraft::build($profiles,$this->now());
-            $analysis=json_decode($this->GetValue('Analysis'),true)?:[];
+            $analysis=IPSAHDiagnosticReport::decodeStored($this->GetValue('Analysis'));
             $values=IPSAHProgress::formRows($weekly,$analysis);
             $schema=json_decode($this->GetValue('PlantSchemaData'),true)?:[];
             $values['PlantSchemaSourceTable']=IPSAHPlantSchema::formRows($schema);
@@ -405,8 +405,10 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             [$p,$s]=$this->config(); $now=$this->now(); $rows=[];
             foreach ($p as $r) $rows[]=IPSAHRoomProfiles::preview($r,$s,$now);
             $weekly=IPSAHWeeklyDraft::build($p,$now);
-            $this->SetValue('WeeklyRecommendation',$this->json($weekly));
-            $this->SetValue('SchedulePreview',$this->json(['At'=>$now->format(DATE_ATOM),'Rooms'=>$rows,'AutomaticWeeklyDraft'=>$weekly,'WriteEnabled'=>false]));
+            $weeklyJSON=IPSAHDiagnosticReport::bounded(IPSAHDiagnosticReport::encode($weekly),'Wochenplanentwurf');
+            $previewJSON=IPSAHDiagnosticReport::bounded(IPSAHDiagnosticReport::encode(['At'=>$now->format(DATE_ATOM),'Rooms'=>$rows,'AutomaticWeeklyDraft'=>$weekly,'WriteEnabled'=>false]),'Wochenplanvorschau');
+            $this->SetValue('WeeklyRecommendation',$weeklyJSON);
+            $this->SetValue('SchedulePreview',$previewJSON);
         } catch(Throwable $e) { $this->SetValue('SchedulePreview','Fehler: '.$e->getMessage()); }
     }
     private function live(int $id,float $low,float $high): ?float
@@ -486,9 +488,9 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 foreach (IPSAHProgress::formRows($report['Analysis']['AutomaticWeeklyDraft'],$report['Analysis']) as $field=>$values) $this->UpdateFormField($field,'values',$this->json($values));
                 $this->UpdateFormField('DiagnosticArchiveAt','caption','Archivstand der Tabellen: '.$report['GeneratedAt']);
             } catch(Throwable $e) { /* Download remains available even if the form has closed. */ }
-            echo IPSAHDiagnosticReport::dataUrl($json);
+            echo IPSAHDiagnosticReport::downloadUrl($json);
         } catch (LengthException $e) {
-            // The complete fresh report has already been saved by run().
+            // The complete fresh report (plain or compressed) has already been saved by run().
             echo $e->getMessage();
         }
     }
@@ -537,7 +539,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 $id=$mapping['OutdoorIDs'][0]; $central['OutdoorID']=['ID'=>$id,'Value'=>$this->live($id,-60,60),'Updated'=>IPS_GetVariable($id)['VariableUpdated']];
             }
             $archives=$history?IPS_GetInstanceListByModuleID('{43192F0B-135B-4CE7-A0A7-1475603F3060}'):[];
-            $previous=$history?[]:(json_decode($this->GetValue('Analysis'),true)?:[]);
+            $previous=$history?[]:(IPSAHDiagnosticReport::decodeStored($this->GetValue('Analysis')));
             $archiveAt=$history?$now->format(DATE_ATOM):($previous['At']??null);
             $previousRows=array_column($previous['Rooms']??[],null,'Room');
             $cache=[]; $logging=[];
@@ -953,14 +955,29 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 foreach (['Monitor','AutoAnalysis','PumpContinuousExpected','DisableReturnSensor'] as $key) $settings[$key]=$this->ReadPropertyBoolean($key);
                 $export=IPSAHDiagnosticReport::encode(IPSAHDiagnosticReport::build($report,$mapping,$profiles,$points,$preview,$settings,$status));
             }
-            // All outputs originate from one scan and one configuration snapshot.
-            $this->SetValue('Rooms',$this->json($mapping));
-            $this->SetValue('SchedulePreview',$this->json($preview));
-            $this->SetValue('WeeklyRecommendation',$this->json($weekly));
-            if ($history) $this->SetValue('Analysis',$this->json($report));
-            $this->SetValue('Dashboard',$this->dashboard($report,$history));
+            // Prepare all outputs before writing: never pass oversized strings to
+            // Symcon and never truncate diagnostic fields. Keep json() unchanged
+            // for configuration and existing learning signatures.
+            $out=[
+                'Rooms'=>IPSAHDiagnosticReport::bounded(IPSAHDiagnosticReport::encode($mapping),'Raumzuordnung'),
+                'SchedulePreview'=>IPSAHDiagnosticReport::bounded(IPSAHDiagnosticReport::encode($preview),'Wochenplanvorschau'),
+                'WeeklyRecommendation'=>IPSAHDiagnosticReport::bounded(IPSAHDiagnosticReport::encode($weekly),'Wochenplanentwurf'),
+                'Dashboard'=>IPSAHDiagnosticReport::bounded($this->dashboard($report,$history),'Heizungsübersicht')
+            ];
+            if ($history) {
+                $analysisJson=IPSAHDiagnosticReport::encode($report);
+                $out['Analysis']=IPSAHDiagnosticReport::forStorage($analysisJson,'Analysis');
+                $out['DiagnosticReport']=IPSAHDiagnosticReport::forStorage($export,'DiagnosticReport');
+                $status.=' | JSON '.round(strlen($out['Analysis'])/1024).' / '.round(strlen($out['DiagnosticReport'])/1024).' KiB';
+                if ($out['Analysis']!==$analysisJson||$out['DiagnosticReport']!==$export) $status.=' (verlustfrei komprimiert)';
+            }
+            // Verify that the two important status strings were actually written.
+            foreach ($out as $ident=>$value) {
+                $this->SetValue($ident,$value);
+                if (in_array($ident,['Analysis','DiagnosticReport'],true)&&$this->GetValue($ident)!==$value)
+                    throw new RuntimeException($ident.': Speicherung nicht bestätigt.');
+            }
             if ($export!==null) {
-                $this->SetValue('DiagnosticReport',$export);
                 $encodedStored=IPSAHDiagnosticReport::encode($stored);
                 if ($encodedStored!==$this->ReadAttributeString('LearningSnapshots')) $this->WriteAttributeString('LearningSnapshots',$encodedStored);
                 $encodedLong=IPSAHDiagnosticReport::encode($long);

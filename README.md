@@ -111,6 +111,22 @@ Weiterhin ausschließlich lesend; keine Änderungen an Danfoss, KNX, Ereignissen
 - Getrennte Beurteilung von Raumkomfort relativ zum Entwurf und zentraler Vorlaufregelung. Balkendarstellung der abgeschlossenen sieben-Tage-Zeiträume und bis zu 28 Kalendertage für den Gesamtstationszähler.
 - Lern- und Studienhistorie bleiben erhalten; unveränderte Kernzuordnungs-Signatur. Keine KNX-/Modbus-Schreibaktionen, keine Rücklauffühlerabhängigkeit und keine automatische Heizkurven-/Sollwertänderung.
 
+## v0.26 – Symcon-Größenlimit für Analyse und Export
+
+- Interne 7-Tage-Analyse und Gesamtanalyse behalten alle Felder; Speicherung als
+  kompaktes JSON ohne Einrückungen. Konfiguration und Lernsignaturen bleiben unverändert.
+- Größenprüfung in Bytes vor dem Schreiben: höchstens 1.000.000 Bytes je Ausgabe
+  (Reserve unter 1 MiB). Bei sehr großen Analysen automatisch verlustfreies,
+  per SHA-256 geprüftes gzip/Base64 in einem gültigen JSON-Container.
+  Der Live-Scan und die Diagnosetabellen können beide Formate lesen.
+- Der Download ist ebenfalls begrenzt; wenn die normale Data-URL zu groß ist,
+  wird der vollständige Bericht als komprimierter JSON-Container angeboten.
+  Zum Auswerten den Container unverändert übergeben (Schema
+  `IPSAdaptiveHeating.CompressedJSON`, Payload gzip+base64).
+- Falls auch der komprimierte Bericht die Grenze überschreitet bzw. gzip nicht
+  verfügbar ist, wird der alte Bericht nicht überschrieben; der Status meldet
+  den Fehler explizit. Keine stillschweigende Kürzung, keine Heizungsänderung.
+
 ## v0.25 – Erweiterter Hydraulikplan und Danfoss-Betriebswerte
 
 - Ergänzt die Anlage um Heizungs- und Warmwassermodus, Sollwerte,
