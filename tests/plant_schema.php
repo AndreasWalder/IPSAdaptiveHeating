@@ -60,7 +60,10 @@ $x=$state(['p1'=>$sample('p1',true),'p2'=>$sample('p2',true),'p5'=>$sample('p5',
 $html=IPSAHPlantSchema::render($x);
 schemaCheck(!preg_match('/\{\{[a-z0-9_]+\}\}/i',$html)&&!str_contains($html,'<script'),'template complete / no script injection');
 schemaCheck(str_contains($html,'data-class="p2" class="running ccw"')&&str_contains($html,'class="rotation-arrow arrow-ccw"')&&str_contains($html,'animation-direction:reverse'),'reverse rotor and curved arrow in markup');
-schemaCheck(str_contains($html,'data-class="solar_common" class="measured"')&&str_contains($html,'stroke-dashoffset:-18'),'real moving dots along paths');
+schemaCheck(str_contains($html,'data-class="solar_common" class="measured"')&&str_contains($html,'stroke-dashoffset:-24'),'moving dots along paths');
+schemaCheck(str_contains($html,'<animateTransform attributeName="transform" type="rotate" from="0 0 0" to="-360 0 0"')&&str_contains($html,'<animate attributeName="stroke-dashoffset"'),'native SVG rotor and flow animation');
+$static=IPSAHPlantSchema::render(IPSAHPlantSchema::state(['p1'=>$sample('p1',true)],[],30,$now,'Static'));
+schemaCheck(!str_contains($static,'<animateTransform'),'static mode omits SMIL');
 schemaCheck(str_contains($html,'Eigener Warmwasserspeicher')&&str_contains($html,'Eigener Solarspeicher'),'both stores visible');
 schemaCheck(count(IPSAHPlantSchema::formRows($x))===count(IPSAHPlantSchema::specs()),'every mapped/missing source shown');
 schemaCheck(IPSAHPlantSchema::export($x,$now)['State']==='LiveSnapshot'&&IPSAHPlantSchema::export($x,$now+121)['State']==='Unavailable','separate timestamp / stale export');

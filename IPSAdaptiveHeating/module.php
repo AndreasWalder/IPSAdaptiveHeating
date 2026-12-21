@@ -27,6 +27,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         $this->RegisterPropertyBoolean('Monitor',false);
         $this->RegisterPropertyBoolean('AutoAnalysis',false);
         $this->RegisterPropertyBoolean('PlantSchemaEnabled',true);
+        $this->RegisterPropertyString('PlantSchemaAnimationMode','SVG');
         $this->RegisterPropertyInteger('PlantSchemaInterval',30);
         $this->RegisterPropertyString('PlantSchemaOverrides','[]');
         foreach (IPSAHPlantSchema::PUMPS as $pump) $this->RegisterPropertyString('PlantSchemaDirection'.strtoupper($pump),'CW');
@@ -159,6 +160,61 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         return IPSAHPlantSchema::reading($key,$source,$raw,$updated,$now);
     }
 
+    /** Additional signals from the actual IPSDanfossECL module, not guessed from object names. */
+    private function schemaDanfoss(array $schema,int $now): array
+    {
+        $out=[];
+        try {
+            $gateway=(int)($schema['GatewayID']??0);$matches=[];
+            if ($gateway<=1) return [];
+            foreach (IPS_GetInstanceListByModuleID('{4EBCA7A1-4111-4288-95DD-95A854D1325D}') as $candidate) {
+                if (!IPS_InstanceExists($candidate)) continue;
+                $inst=IPS_GetInstance($candidate);
+                if (($inst['InstanceStatus']??0)!==102) continue;
+                $cfg=json_decode(IPS_GetConfiguration($candidate),true);
+                if (is_array($cfg)&&(int)($cfg['GatewayID']??0)===$gateway) $matches[]=$candidate;
+            }
+            // Only unique, active module on the same gateway; no installation-specific
+            // object tree data is necessary for finding it.
+            if (count($matches)!==1) return [];
+            $id=$matches[0];$data=[];$cons=[];
+            foreach (IPS_GetChildrenIDs($id) as $child) {
+                if (!IPS_VariableExists($child)) continue;
+                $ident=IPS_GetObject($child)['ObjectIdent']??'';
+                if ($ident==='PlantSignals') $data=json_decode((string)GetValue($child),true)?:[];
+                if ($ident==='ConsumptionReport') $cons=json_decode((string)GetValue($child),true)?:[];
+            }
+            $at=strtotime($data['timestamp']??'')?:0;
+            if (($data['profileState']??'')==='matched'&&$at>0&&$at<=$now&&$now-$at<=300) {
+                $map=['ww_target'=>['s10target',12260],'s3_target'=>['s3target',15253],'s5_target'=>['s5target',15255],
+                    'heating_mode'=>['heatingMode',4201],'heating_status'=>['heatingStatus',4211],
+                    'ww_mode'=>['hotWaterMode',4202],'ww_status'=>['hotWaterStatus',4212],
+                    'heating_curve'=>['heatingCurve',11175],'flow_min'=>['heatingFlowMin',11177],'flow_max'=>['heatingFlowMax',11178],
+                    'meter_volume'=>['meterVolume',6012]];
+                foreach ($map as $key=>[$signal,$pnu]) {
+                    $v=$data['signals'][$signal]??[];$sourceId=(int)($v['variableId']??0);
+                    if (($v['pnu']??0)!==$pnu||($v['quality']??'')!=='ok'||$sourceId<=1||!IPS_VariableExists($sourceId)) continue;
+                    $out[$key]=IPSAHPlantSchema::reading($key,['ID'=>$sourceId,'Kind'=>'DanfossReport','State'=>'Matched','Multiplier'=>1.0],
+                        $v['value']??null,isset($v['updated'])?(int)$v['updated']:null,$now);
+                }
+                $v=$data['pumpCandidates']['P8']??[];$sourceId=(int)($v['variableId']??0);
+                if (($v['candidatePnu']??0)===4013&&($v['quality']??'')==='ok'&&$sourceId>1&&IPS_VariableExists($sourceId))
+                    $out['p8_output']=IPSAHPlantSchema::reading('p8_output',['ID'=>$sourceId,'Kind'=>'DanfossReport','State'=>'Matched','Multiplier'=>1.0],
+                        $v['outputValue']??null,(int)(IPS_GetVariable($sourceId)['VariableUpdated']??0),$now);
+            }
+            $cat=strtotime($cons['at']??'')?:0;
+            if (($cons['mode']??'')==='active'&&$cat>0&&$cat<=$now&&$now-$cat<=180) {
+                foreach (['today','yesterday'] as $period) {
+                    $p=$cons['periods'][$period]??[];$sourceId=(int)($cons['targets'][$period]['id']??0);
+                    if (($p['quality']??'')!=='ok'||$sourceId<=1||!in_array($sourceId,$cons['writtenIds']??[],true)||!IPS_VariableExists($sourceId)) continue;
+                    $key='consumption_'.$period;
+                    $out[$key]=IPSAHPlantSchema::reading($key,['ID'=>$sourceId,'Kind'=>'DanfossReport','State'=>'Matched','Multiplier'=>1.0],$p['valueKWh']??null,$cat,$now);
+                }
+            }
+        } catch(Throwable $e) { /* Optional data never breaks the existing schema. */ }
+        return $out;
+    }
+
     public function RefreshPlantSchema(): void
     {
         $lock='IPSAH_SCHEMA_'.$this->InstanceID;
@@ -171,6 +227,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             $overrides=IPSAHPlantSchema::overrides($this->ReadPropertyString('PlantSchemaOverrides'));
             $gateway=(int)($schema['GatewayID']??0);
             $auto=$this->schemaModbus($gateway);
+            $danfoss=$this->schemaDanfoss($schema,$now);
             $solar=(int)($schema['SolarRootID']??0);$solarConfirmed=false;
             try { $solarConfirmed=$solar>1&&IPS_ObjectExists($solar)&&IPS_GetName($solar)===($schema['SolarRootName']??null); }
             catch(Throwable $e) { /* Solar sources remain unknown. */ }
@@ -196,17 +253,21 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                         $fallback=$this->schemaRead($key,$auto[$key],$now);
                         if (!empty($fallback['Fresh'])) $signals[$key]=$fallback;
                     }
-                } else $signals[$key]=$this->schemaRead($key,$auto[$key]??[], $now);
+                } else $signals[$key]=$danfoss[$key]??$this->schemaRead($key,$auto[$key]??[], $now);
             }
             // Refuse ambiguous source reuse (including manual override vs default).
             $byID=[];
-            foreach ($signals as $key=>$s) if (!empty($s['Fresh'])) $byID[$s['ID']][]=$key;
+            foreach ($signals as $key=>$s) if (!empty($s['Fresh'])) {
+                // The P8 candidate may intentionally show the same relay as a confirmed manual P8 assignment.
+                if ($key==='p8_output'&&($signals['p8']['ID']??0)===$s['ID']&&!empty($signals['p8']['Fresh'])) continue;
+                $byID[$s['ID']][]=$key;
+            }
             foreach ($byID as $keys) if (count($keys)>1) foreach ($keys as $key) {
                 $signals[$key]['Value']=null;$signals[$key]['Fresh']=false;$signals[$key]['State']='DuplicateSource';
             }
             $directions=[];
             foreach (IPSAHPlantSchema::PUMPS as $pump) $directions[$pump]=$this->ReadPropertyString('PlantSchemaDirection'.strtoupper($pump));
-            $state=IPSAHPlantSchema::state($signals,$directions,$interval,$now);
+            $state=IPSAHPlantSchema::state($signals,$directions,$interval,$now,$this->ReadPropertyString('PlantSchemaAnimationMode'));
             $html=IPSAHPlantSchema::render($state);
             // Only own presentation and diagnostics variables are written.
             $this->SetValue('PlantSchema',$html);

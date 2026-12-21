@@ -32,6 +32,20 @@ final class IPSAHPlantSchema
             's4_target'=>$t('S4 FBH-Vorlauf Soll',0,90),
             's5'=>$t('S5 Rücklauf (nicht FBH)',-10,130),
             'ww'=>$t('S10 Warmwasser',0,95),
+            'ww_target'=>$t('S10 Warmwasser Soll',0,95),
+            's3_target'=>$t('S3 Führungsvorlauf Soll',0,120),
+            's5_target'=>$t('S5 Rücklaufgrenze',0,130),
+            'heating_mode'=>['Heizung Betriebsart',0,4,'',0,false,300],
+            'heating_status'=>['Heizung Zeitprogrammstatus',0,3,'',0,false,300],
+            'ww_mode'=>['Warmwasser Betriebsart',0,4,'',0,false,300],
+            'ww_status'=>['Warmwasser Zeitprogrammstatus',0,3,'',0,false,300],
+            'heating_curve'=>['Heizkurve',0,5,'',2,false,10830],
+            'flow_min'=>['Vorlauf Soll Minimum',0,95,'°C',1,false,10830],
+            'flow_max'=>['Vorlauf Soll Maximum',0,95,'°C',1,false,10830],
+            'meter_volume'=>['Fernwärme Volumen gesamt',0,1000000000,'m³',1,false,600],
+            'consumption_today'=>['Fernwärme heute',0,100000,'kWh',2,false,180],
+            'consumption_yesterday'=>['Fernwärme gestern',0,100000,'kWh',2,false,180],
+            'p8_output'=>$b('ECA32 Relais 2 – P8 Zuordnung prüfen'),
             'energy'=>['Fernwärmezähler Gesamtstation',0,1000000000,'kWh',0,false,600],
             'primary_vl'=>$t('Fernwärme Primär-Vorlauf',-20,150),
             'primary_rl'=>$t('Fernwärme Primär-Rücklauf',-20,150),
@@ -143,7 +157,7 @@ final class IPSAHPlantSchema
     }
 
     /** Calculate CSS states exclusively from fresh readings. */
-    public static function state(array $signals,array $directions,int $interval,int $now): array
+    public static function state(array $signals,array $directions,int $interval,int $now,string $animationMode='SVG'): array
     {
         $specs=self::specs();
         foreach ($specs as $key=>$spec) {
@@ -179,6 +193,12 @@ final class IPSAHPlantSchema
             $tokens[$key]=$value===null?'–':trim(number_format($value,$decimals,',','.').' '.$unit);
         }
         $tokens['s4_target']='Soll '.$tokens['s4_target'];
+        $tokens['ww_target']='Soll '.$tokens['ww_target'];
+        foreach (['heating_mode','ww_mode'] as $key) $tokens[$key]=$v($key)===null?'Unbekannt':(['Handbetrieb','Zeitprogramm','Komfort','Sparen','Frostschutz'][(int)$v($key)]??'Unbekannt');
+        foreach (['heating_status','ww_status'] as $key) $tokens[$key]=$v($key)===null?'Unbekannt':(['Sparen','Vor-Komfort','Komfort','Vor-Sparen'][(int)$v($key)]??'Unbekannt');
+        $tokens['p8_output']=$v('p8_output')===null?'Unbekannt':($v('p8_output')===1.0?'Ausgang EIN':'Ausgang AUS');
+        $tokens['animation_mode']=$animationMode==='CSS'?'css-motion':($animationMode==='Static'?'no-motion':'svg-motion');
+        $tokens['animation_hint']=$animationMode==='Static'?'Animation deaktiviert':($animationMode==='CSS'?'CSS-Animation':'SVG-Animation');
         foreach (['bk_vl','bk_rl','dg_vl','dg_rl'] as $key) $tokens[$key]=(str_ends_with($key,'vl')?'VL ':'RL ').$tokens[$key];
         foreach (self::PUMPS as $key) {
             $direction=($directions[$key]??'CW')==='CCW'?'ccw':'cw';
@@ -208,7 +228,7 @@ final class IPSAHPlantSchema
         $tokens['controls']='';
         return ['At'=>date(DATE_ATOM,$now),'ValidSignals'=>$available,'TotalSignals'=>count($specs),'Signals'=>$signals,
             'Animation'=>array_intersect_key($tokens,array_flip(array_merge(self::PUMPS,['pri_flow','sec_flow','fbh_flow','ww_flow','circ_flow','bal_flow','east_flow','west_flow','roof_flow','solar_common']))),
-            'Tokens'=>$tokens,'SeparateStores'=>true,'WriteEnabled'=>false,'RotationMeasured'=>false,'ReadIntervalSeconds'=>$interval];
+            'Tokens'=>$tokens,'AnimationMode'=>$animationMode,'SeparateStores'=>true,'WriteEnabled'=>false,'RotationMeasured'=>false,'ReadIntervalSeconds'=>$interval];
     }
 
     public static function render(array $state): string
@@ -218,6 +238,16 @@ final class IPSAHPlantSchema
         $tokens=[];
         foreach ($state['Tokens'] as $key=>$value) $tokens['{{'.$key.'}}']=htmlspecialchars((string)$value,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
         $html=strtr($template,$tokens);
+        if (($state['AnimationMode']??'SVG')==='SVG') {
+            $html=preg_replace_callback('/<g data-class="([a-z0-9_]+)" class="(measured|expected)">(.*?)<path([^>]*class="pulse"[^>]*)\/>/s',static function($m) {
+                $duration=$m[2]==='measured'?'0.85s':'1.4s';
+                return '<g data-class="'.$m[1].'" class="'.$m[2].'">'.$m[3].'<path'.$m[4].'><animate attributeName="stroke-dashoffset" from="0" to="-24" dur="'.$duration.'" repeatCount="indefinite"/></path>';
+            },$html)??$html;
+            $html=preg_replace_callback('/(<g transform="translate\([^"]+\)" data-class="[a-z0-9_]+" class="running (cw|ccw)">.*?)<g class="rotor">/s',static function($m) {
+                $end=$m[2]==='ccw'?'-360':'360';
+                return $m[1].'<g class="rotor"><animateTransform attributeName="transform" type="rotate" from="0 0 0" to="'.$end.' 0 0" dur="1.25s" repeatCount="indefinite"/>';
+            },$html)??$html;
+        }
         if (preg_match('/\{\{[a-z0-9_]+\}\}/i',$html)) throw new RuntimeException('Anlagenschema enthält nicht aufgelöste Anzeigewerte.');
         return $html;
     }

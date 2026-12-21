@@ -111,6 +111,18 @@ Weiterhin ausschließlich lesend; keine Änderungen an Danfoss, KNX, Ereignissen
 - Getrennte Beurteilung von Raumkomfort relativ zum Entwurf und zentraler Vorlaufregelung. Balkendarstellung der abgeschlossenen sieben-Tage-Zeiträume und bis zu 28 Kalendertage für den Gesamtstationszähler.
 - Lern- und Studienhistorie bleiben erhalten; unveränderte Kernzuordnungs-Signatur. Keine KNX-/Modbus-Schreibaktionen, keine Rücklauffühlerabhängigkeit und keine automatische Heizkurven-/Sollwertänderung.
 
+## v0.25 – Erweiterter Hydraulikplan und Danfoss-Betriebswerte
+
+- Ergänzt die Anlage um Heizungs- und Warmwassermodus, Sollwerte,
+  Heizkurve, Sollwertgrenzen, Zählervolumen, den P8-Ausgangskandidaten
+  und bestätigte Tagesverbrauchswerte. Zusätzliche Daten kommen aus dem
+  qualitätsgeprüften IPSDanfossECL-JSON (eindeutig aktives Modul am selben Gateway).
+- SVG-native Animation aktiver Rotoren und Fließpunkte; CSS-Alternative und
+  statische Ansicht im Formular wählbar. Kein Pumpendrehen bei unbekanntem
+  oder AUS-Zustand, kein Primär- oder Solarfluss bei gemessenem Nullwert.
+- Weiterhin keine Steuerbefehle und keine Annahme eines vorhandenen S6-Fühlers.
+  Der P8-Ausgangskandidat wird nicht automatisch als Pumpenlauf bestätigt.
+
 ## v0.24 – Quellen nach Danfoss-Vollscan
 
 - Automatische Erkennung vorhandener UINT16-Reglerausgänge (P1, P2, P5);

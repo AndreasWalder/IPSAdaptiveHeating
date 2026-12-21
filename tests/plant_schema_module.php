@@ -43,7 +43,10 @@ function IPS_InstanceExists(int $id): bool {return isset($GLOBALS['instances'][$
 function IPS_GetInstance(int $id): array {return $GLOBALS['instances'][$id];}
 function IPS_GetVariable(int $id): array {return $GLOBALS['vars'][$id];}
 function GetValue(int $id) {return $GLOBALS['vars'][$id]['Value'];}
-function IPS_GetInstanceListByModuleID(string $id): array {return [];}
+function IPS_GetInstanceListByModuleID(string $id): array {return $id==='{4EBCA7A1-4111-4288-95DD-95A854D1325D}'&&IPS_InstanceExists(77777)?[77777]:[];}
+function IPS_GetConfiguration(int $id): string {return json_encode(['GatewayID'=>$GLOBALS['instances'][$id]['FixtureGateway']??0]);}
+function IPS_GetChildrenIDs(int $id): array {return array_keys(array_filter($GLOBALS['objects'],static fn($o)=>($o['ParentID']??0)===$id));}
+function IPS_GetObject(int $id): array {return $GLOBALS['objects'][$id];}
 function IPS_SemaphoreEnter(string $n,int $delay): bool {return true;}
 function IPS_SemaphoreLeave(string $n): void {}
 // Deliberately fail if the new path tries any physical or other external writes.
@@ -61,6 +64,22 @@ schemaModuleCheck($m->presentations['PlantSchema']['PRESENTATION']===VARIABLE_PR
 schemaModuleCheck($x['Signals']['s4']['ID']===46944&&$x['Signals']['a1']['ID']===38944&&$x['Signals']['s4']['Fresh'],'known install identity verified');
 schemaModuleCheck($x['Animation']['a1']==='running ccw'&&$x['Animation']['bal_flow']===''&&$x['Animation']['p2']==='running cw','symbolic reverse pump and measured zero behavior');
 schemaModuleCheck($x['Signals']['p8']['State']==='MissingSource','unmapped P8 never faked');
+$instances[77777]=['InstanceStatus'=>102,'ConnectionID'=>0,'FixtureGateway'=>27526];
+$objects[77777]=['ParentID'=>0,'ObjectName'=>'Fixture Danfoss'];
+$objects[77778]=['ParentID'=>77777,'ObjectName'=>'Signals','ObjectIdent'=>'PlantSignals'];
+$objects[77779]=['ParentID'=>77777,'ObjectName'=>'Consumption','ObjectIdent'=>'ConsumptionReport'];
+$objects[77780]=['ParentID'=>77777,'ObjectName'=>'Test counter target'];
+$objects[77781]=['ParentID'=>77777,'ObjectName'=>'Test consumption target'];
+$vars[77780]=['VariableType'=>2,'VariableUpdated'=>$time,'Value'=>40.0];
+$vars[77781]=['VariableType'=>2,'VariableUpdated'=>$time,'Value'=>5.0];
+$vars[77778]=['VariableType'=>3,'VariableUpdated'=>$time,'Value'=>json_encode(['timestamp'=>date(DATE_ATOM,$time),'profileState'=>'matched','signals'=>['s10target'=>['pnu'=>12260,'variableId'=>77780,'quality'=>'ok','value'=>40,'updated'=>$time]]])];
+$vars[77779]=['VariableType'=>3,'VariableUpdated'=>$time,'Value'=>json_encode(['at'=>date(DATE_ATOM,$time),'mode'=>'active','writtenIds'=>[77781],
+    'targets'=>['today'=>['id'=>77781]],'periods'=>['today'=>['quality'=>'ok','valueKWh'=>5]]])];
+$m->RefreshPlantSchema();$x=json_decode($m->values['PlantSchemaData'],true,512,JSON_THROW_ON_ERROR);
+schemaModuleCheck($x['Signals']['ww_target']['Kind']==='DanfossReport'&&$x['Signals']['ww_target']['Value']===40&&$x['Signals']['consumption_today']['Value']===5,'automatic same-gateway Danfoss module data');
+$instances[77777]['FixtureGateway']=9999;$m->RefreshPlantSchema();$x=json_decode($m->values['PlantSchemaData'],true,512,JSON_THROW_ON_ERROR);
+schemaModuleCheck(!$x['Signals']['ww_target']['Fresh']&&!$x['Signals']['consumption_today']['Fresh'],'other gateway does not match');
+
 $m->writes=[];$objects[38944]['ObjectName']='Changed identity';$m->RefreshPlantSchema();
 $x=json_decode($m->values['PlantSchemaData'],true,512,JSON_THROW_ON_ERROR);
 schemaModuleCheck($x['Signals']['a1']['State']==='IdentityReview'&&$x['Animation']['a1']==='unknown ccw','renamed source no longer trusted');

@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.24 · Danfoss-Vollscan integriert, animiertes Live-Anlagenschema, Danfoss-/Solar-Werte, Vorlauf- und Wochenplandiagnose. Keine KNX-/Modbus-Ansteuerung."
+      "caption": "V0.25 · Danfoss-Vollscan integriert, animiertes Live-Anlagenschema, Danfoss-/Solar-Werte, Vorlauf- und Wochenplandiagnose. Keine KNX-/Modbus-Ansteuerung."
     },
     {
       "type": "SelectObject",
@@ -27,6 +27,25 @@
           "type": "CheckBox",
           "name": "PlantSchemaEnabled",
           "caption": "Live-Anlagenschema automatisch aktualisieren"
+        },
+        {
+          "type": "Select",
+          "name": "PlantSchemaAnimationMode",
+          "caption": "Animation der Pumpen und Durchflusspunkte",
+          "options": [
+            {
+              "caption": "SVG (empfohlen)",
+              "value": "SVG"
+            },
+            {
+              "caption": "CSS (Alternative)",
+              "value": "CSS"
+            },
+            {
+              "caption": "Statisch / keine Bewegung",
+              "value": "Static"
+            }
+          ]
         },
         {
           "type": "NumberSpinner",
