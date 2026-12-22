@@ -5,13 +5,15 @@ define('VARIABLE_PRESENTATION_WEB_CONTENT','html');
 class IPSModuleStrict
 {
     public int $InstanceID=99998;
-    public array $properties=[],$values=[],$timers=[],$presentations=[],$writes=[];
+    public array $properties=[],$values=[],$timers=[],$presentations=[],$writes=[],$attributes=[];
     public function Create(): void {}
     public function ApplyChanges(): void {}
     public function RegisterPropertyInteger($n,$v): void {$this->properties[$n]=$v;}
     public function RegisterPropertyBoolean($n,$v): void {$this->properties[$n]=$v;}
     public function RegisterPropertyString($n,$v): void {$this->properties[$n]=$v;}
-    public function RegisterAttributeString($n,$v): void {}
+    public function RegisterAttributeString($n,$v): void {$this->attributes[$n]=$v;}
+    public function ReadAttributeString($n): string {return $this->attributes[$n]??'';}
+    public function WriteAttributeString($n,$v): void {$this->attributes[$n]=$v;}
     public function RegisterVariableString($n,$label,$presentation,$pos): void {$this->values[$n]='';$this->presentations[$n]=$presentation;}
     public function RegisterTimer($n,$v,$script): void {$this->timers[$n]=['Interval'=>$v,'Script'=>$script];}
     public function SetTimerInterval($n,$v): void {$this->timers[$n]['Interval']=$v;}

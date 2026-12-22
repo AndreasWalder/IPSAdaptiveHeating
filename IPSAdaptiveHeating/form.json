@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.27 · Kachelofen & Wärmeverbund, Vorlaufspitzen-Diagnose, Wochenplanstatus, animiertes Anlagenschema. Keine KNX-/Modbus-Ansteuerung."
+      "caption": "V0.28 · Hafnertec AFD, tatsächliche Abbrandphasen, Kachelofen & Wärmeverbund, animiertes Anlagenschema. Nur Analyse."
     },
     {
       "type": "SelectObject",
@@ -25,7 +25,21 @@
       "items": [
         {
           "type": "Label",
-          "caption": "Bekannte Anlage: Kachelofen EG Gang / Wohnzimmer / Küche; offene Verbindung Küche–Wintergarten. Zeitlich gemeinsame Erwärmung wird nur als vermutete Aufheizphase ausgewertet."
+          "caption": "Gemeinsamer Kachelofen EG Gang / Wohnzimmer / Küche; offene Verbindung Küche–Wintergarten. AFD-Phasen ergänzen die Raumbeobachtung; keine Steuerung."
+        },
+        {
+          "type": "CheckBox",
+          "name": "AFDEnabled",
+          "caption": "Hafnertec AFD auswerten (nur lesend)"
+        },
+        {
+          "type": "SelectInstance",
+          "name": "AFDSnapshotID",
+          "caption": "MQTT Server Gerät hafnertec/afd/snapshot (0 = bekannte Installation automatisch)"
+        },
+        {
+          "type": "Label",
+          "caption": "Verwendet den bereits dekodierten MQTT-Snapshot, keine zusätzlichen Messwertvariablen. Status und Historie für Alexa werden alle 30 Sekunden aktualisiert."
         },
         {
           "type": "ValidationTextBox",

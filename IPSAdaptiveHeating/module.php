@@ -15,6 +15,7 @@ require_once __DIR__.'/../libs/PlantSchema.php';
 require_once __DIR__.'/../libs/Environment.php';
 require_once __DIR__.'/../libs/LongDiagnostics.php';
 require_once __DIR__.'/../libs/HeatContext.php';
+require_once __DIR__.'/../libs/HafnertecAFD.php';
 
 class IPSAdaptiveHeating extends IPSModuleStrict
 {
@@ -32,6 +33,9 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         $this->RegisterPropertyInteger('PlantSchemaInterval',30);
         $this->RegisterPropertyString('PlantSchemaOverrides','[]');
         $this->RegisterPropertyString('HeatTopology','');
+        $this->RegisterPropertyBoolean('AFDEnabled',true);
+        $this->RegisterPropertyInteger('AFDSnapshotID',0);
+        $this->RegisterAttributeString('AFDHistory','{}');
         foreach (IPSAHPlantSchema::PUMPS as $pump) $this->RegisterPropertyString('PlantSchemaDirection'.strtoupper($pump),'CW');
         $this->RegisterPropertyString('RoomProfiles','[]');
         $this->RegisterPropertyString('SchedulePoints','[]');
@@ -45,6 +49,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         $this->RegisterVariableString('Dashboard','Heizungsübersicht',['PRESENTATION'=>VARIABLE_PRESENTATION_WEB_CONTENT,'HTML_TYPE'=>0,'PADDING'=>false],15);
         $this->RegisterVariableString('PlantSchema','Anlagenschema – Live',['PRESENTATION'=>VARIABLE_PRESENTATION_WEB_CONTENT,'HTML_TYPE'=>0,'PADDING'=>false],16);
         $this->RegisterVariableString('PlantSchemaData','Anlagenschema – Messquellen (JSON)',[],17);
+        $this->RegisterVariableString('AFDStatus','Kachelofen – Status und Historie (JSON)',[],18);
         $this->RegisterVariableString('Rooms','Raumzuordnung (JSON)',[],20);
         $this->RegisterVariableString('Analysis','7-Tage-Analyse (JSON)',[],30);
         $this->RegisterVariableString('SchedulePreview','Wochenplanvorschau (JSON)',[],40);
@@ -53,6 +58,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         $this->RegisterTimer('MonitorTimer',0,'IPSAH_Scan($_IPS["TARGET"]);');
         $this->RegisterTimer('AnalysisTimer',0,'IPSAH_Analyze($_IPS["TARGET"]);');
         $this->RegisterTimer('PlantSchemaTimer',0,'IPSAH_RefreshPlantSchema($_IPS["TARGET"]);');
+        $this->RegisterTimer('AFDTimer',0,'IPSAH_RefreshAFD($_IPS["TARGET"]);');
     }
     public function GetConfigurationForm(): string
     {
@@ -82,6 +88,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         $this->SetTimerInterval('MonitorTimer',0);
         $this->SetTimerInterval('AnalysisTimer',0);
         $this->SetTimerInterval('PlantSchemaTimer',0);
+        $this->SetTimerInterval('AFDTimer',0);
         try {
             [$p,$s]=$this->config();
             $this->root();
@@ -96,6 +103,10 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         if ($this->ReadPropertyBoolean('PlantSchemaEnabled')&&$this->schemaInstallation()) {
             $this->SetTimerInterval('PlantSchemaTimer',$this->schemaInterval()*1000);
         }
+        if ($this->ReadPropertyBoolean('AFDEnabled')&&IPSAHHafnertecAFD::source($this->ReadPropertyInteger('AFDSnapshotID'),$this->ReadPropertyInteger('RootID'))) {
+            $this->SetTimerInterval('AFDTimer',30*1000);
+        }
+        $this->RefreshAFD();
         $this->RefreshPlantSchema();
     }
 
@@ -218,6 +229,36 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         return $out;
     }
 
+    /** Own compact JSON bridge for Alexa and analysis. No MQTT writes, no external variables created. */
+    public function RefreshAFD(): void
+    {
+        $lock='IPSAH_AFD_'.$this->InstanceID;
+        if (!IPS_SemaphoreEnter($lock,0)) return;
+        try {
+            $now=time();
+            if (!$this->ReadPropertyBoolean('AFDEnabled')) {
+                $this->SetValue('AFDStatus',$this->json(['Schema'=>1,'At'=>$now,'Valid'=>false,'Quality'=>'disabled','Detail'=>'AFD deaktiviert.','WriteEnabled'=>false]));
+                return;
+            }
+            $source=IPSAHHafnertecAFD::source($this->ReadPropertyInteger('AFDSnapshotID'),$this->ReadPropertyInteger('RootID'));
+            $read=IPSAHHafnertecAFD::read($source,$now);
+            $rooms=[];
+            try { [$profiles]=$this->config();$rooms=IPSAHHafnertecAFD::rooms($profiles,$now); } catch(Throwable $ignored) {}
+            $history=json_decode($this->ReadAttributeString('AFDHistory'),true)?:[];
+            $updated=IPSAHHafnertecAFD::advance($history,$read,$rooms,$now);
+            if ($history!==$updated) $this->WriteAttributeString('AFDHistory',$this->json($updated));
+            $status=IPSAHHafnertecAFD::summary($read,$updated,$rooms,$now);
+            $this->SetValue('AFDStatus',$this->json($status));
+        } catch(Throwable $e) {
+            $this->SetValue('AFDStatus',$this->json(['Schema'=>1,'At'=>time(),'Valid'=>false,'Quality'=>'unavailable','Detail'=>$e->getMessage(),'WriteEnabled'=>false]));
+        } finally { IPS_SemaphoreLeave($lock); }
+    }
+
+    private function afdStatus(int $now): array
+    {
+        return IPSAHHafnertecAFD::current(json_decode($this->GetValue('AFDStatus'),true)?:[],$now);
+    }
+
     public function RefreshPlantSchema(): void
     {
         $lock='IPSAH_SCHEMA_'.$this->InstanceID;
@@ -271,7 +312,9 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             $directions=[];
             foreach (IPSAHPlantSchema::PUMPS as $pump) $directions[$pump]=$this->ReadPropertyString('PlantSchemaDirection'.strtoupper($pump));
             $state=IPSAHPlantSchema::state($signals,$directions,$interval,$now,$this->ReadPropertyString('PlantSchemaAnimationMode'));
+            $state['HafnertecAFD']=$this->afdStatus($now);
             $html=IPSAHPlantSchema::render($state);
+            $html=str_replace('<div class="ha-panels">',IPSAHHafnertecAFD::render($state['HafnertecAFD']).'<div class="ha-panels">',$html);
             // Only own presentation and diagnostics variables are written.
             $this->SetValue('PlantSchema',$html);
             unset($state['Tokens']);
@@ -733,6 +776,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             $topology=IPSAHHeatContext::topology($this->ReadPropertyString('HeatTopology'),(bool)$plant);
             $heatSignature=IPSAHHeatContext::signature($topology,$rows);
             $heatLive=IPSAHHeatContext::live($topology,$rows);
+            $afd=$this->afdStatus(time());
             $heatArchive=[];
             if ($history) {
                 $heatArchive=IPSAHHeatContext::archive($topology,$rows,$heatBins,$weatherBins['SolarProxy']??$weatherBins['OutdoorLight']??[],$start,$end,$now->getTimezone());
@@ -742,12 +786,16 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             foreach ($rows as &$row) {
                 $room=$row['Room'];$row['HeatContext']=$heatLive[$room];
                 $row['HeatContext']['Archive']=$heatArchive['RoomOverheating'][$room]??[];
+                if (in_array($room,IPSAHHafnertecAFD::ROOMS,true)&&in_array($room,IPSAHHeatContext::affectedRooms($topology),true)) {
+                    $row['HeatContext']['AFD']=['Valid'=>$afd['Valid']??false,'Phase'=>!empty($afd['Valid'])?($afd['Measurements']['burnOffPhase']??null):null,'RoomDelta'=>!empty($afd['Valid'])?($afd['History']['Active']['RoomDelta'][$room]??null):null,'Relation'=>$room==='EG Wintergarten'?'indirect':'direct','AttributionConfirmed'=>false];
+                }
                 if ($row['HeatContext']['LiveState']==='WarmWithoutDemandKnownHeatContext'||!empty($row['HeatContext']['Archive']['PersistentIndication'])) {
                     $row['HeatContext']['Recommendation']='Fremdwärme bzw. Wärmeübertragung und Ventil-/Messzustand prüfen; keine automatische Absenkung aufgrund dieser Beobachtung.';
                 }
             }
             unset($row);
             $report=['At'=>$now->format(DATE_ATOM),'ArchiveAt'=>$archiveAt,'Start'=>$start,'End'=>$end,'Central'=>$central,'Rooms'=>$rows,'LiveScheduleAudit'=>$liveSchedules['Audit'],'LiveScheduleWarnings'=>$liveSchedules['Warnings'],'AutomaticWeeklyDraft'=>$weekly,'ArchiveChecklist'=>IPSAHAdvancedAnalysis::archiveChecklist($rows,$central),'WriteEnabled'=>false];
+            $report['HafnertecAFD']=$afd;
             $report['HeatContext']=['Topology'=>$topology,'Signature'=>$heatSignature,'ArchiveAt'=>$heatArchive?($history?$archiveAt:($previous['HeatContext']['ArchiveAt']??null)):null,'Archive'=>$heatArchive,'WriteEnabled'=>false];
             if ($history) {
                 $signature=hash('sha256',$this->json(['Root'=>$this->ReadPropertyInteger('RootID'),'LearningStart'=>$learningStart,
@@ -1112,6 +1160,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 $html.='</details>';
             }
         }
+        $html.=IPSAHHafnertecAFD::render($r['HafnertecAFD']??[]);
         $heat=$r['HeatContext']??[];$ha=$heat['Archive']??[];
         if (!empty($heat['Topology']['Stoves'])||!empty($heat['Topology']['OpenConnections'])) {
             $html.='<h3>Kachelofen &amp; Wärmeverbund</h3><p>Archivstand: '.$esc($heat['ArchiveAt']??'Noch keine Archivanalyse').'</p>';

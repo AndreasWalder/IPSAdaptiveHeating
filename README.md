@@ -189,3 +189,41 @@ Weiterhin ausschließlich lesend; keine Änderungen an Danfoss, KNX, Ereignissen
 - In der Konfiguration unter „Live-Anlagenschema“ lassen sich einzelne Quellen durch bereits korrekt skalierte Variablen überschreiben (ID 0 deaktiviert die Quelle) und die sechs symbolischen Drehrichtungen separat einstellen. Normalwerte maximal 300 s alt (Gesamtenergie 600 s; ereignisgesteuerte KNX-P2-Rückmeldung 24 h). Alte, fehlende, inaktive oder widersprüchliche Quellen werden als unbekannt behandelt. Bei gemeldetem M-Bus-Status != 0 keine Messwertanimation der Primärleitung.
 - Eigene JSON-Variable **Anlagenschema – Messquellen (JSON)** mit Quellstatus, ID, Zeitstempel, Gültigkeit und Animation. Read-only-Tabelle im Formular zeigt den Stand beim Öffnen. Gesamtanalyse enthält zusätzlich eine getrennt datierte kompakte Live-Momentaufnahme, ohne diese mit Archivdaten gleichzusetzen. Keine Änderung der vorhandenen Lern- und Studien-Signatur, Heizungssteuerung, KNX, Modbus, UVR610, Archivierung oder Wochenplanlogik. Vorhandenes Dashboard bleibt bestehen.
 - Tests: `php tests/plant_schema.php`, `php tests/plant_schema_module.php` und bisherige Tests.
+
+## v0.28 – Hafnertec AFD (ESP32 / MQTT)
+
+Die bereits angelegte MQTT Server Device-Instanz `hafnertec/afd/snapshot` wird
+lesend übernommen (bekannte Anlage: 19495; andernfalls im Modul unter
+Kachelofen den **Snapshot-Instanz** auswählen). Erwartet die von Symcon
+dekodierten Kinder `measurements`, `raw` und die Metadaten von Firmware 0.3.0.
+Keine IP-Adresse, kein WLAN-Kennwort und keine MQTT-Zugangsdaten erforderlich.
+Keine zweite MQTT-Verbindung, keine neuen doppelten Messwertvariablen.
+
+* Alle Messwerte, Rohwerte, Zeitstempel und Quell-IDs stehen im kompakten
+  `AFDStatus`-JSON (Kachelofen – Status und Historie) und in der Gesamtanalyse.
+* Unabhängiger 30-s-Auswertungstimer; MQTT-Gateway-Heartbeat, Messwertalter,
+  gültiger Snapshot, Sequenz und expliziter Offline-Status werden geprüft.
+* Abbrandbeginn wird nur aus kontinuierlich beobachtetem Übergang von
+  Ruhe/Ende zu Start bzw. Abbrand und anschließender Abbrandphase erfasst;
+  beim ersten Snapshot in der Schließ-/Glutphase wird kein Start erfunden.
+  Lücken, Neustarts und unbekannte Zustände unterbrechen die Beobachtung.
+  Gezählt werden beobachtete Starts ab Installation; Zeitauflösung durch
+  60-s-ESP32-Abfrage beschränkt. Keine angenommene exakte Zündzeit.
+* Aktuelle/letzte beobachtete Spitzentemperatur, Start und Ende, Dauer bei
+  vollständiger beobachteter Episode, maximal 128 Start-Ereignisse im
+  Modulzustand, die letzten 20 im Export.
+* Raumtemperaturänderungen während einer beobachteten Episode werden aus
+  den bereits zugeordneten Sensoren aufgenommen (EG Gang, Wohnzimmer, Küche,
+  Wintergarten indirekt). Kein kausaler Nachweis und keine erfundene kWh-Einsparung.
+* Der Kachelofen erscheint im bestehenden Live-Anlagenschema
+  Heizung & Solarthermie und in der Heizungsübersicht. Alte Werte werden
+  bei fehlender Aktualität nicht als aktuelle Temperatur ausgegeben.
+* Alexa verwendet die separate geprüfte Statusvariable, keine
+  direkten Bluetooth-/MQTT-Schreibbefehle. Die vorhandene RoomsCatalog
+  Heizungsfreigabe bleibt maßgeblich.
+
+Archivierung: Empfohlen sind die bereits vorhandenen **Snapshot-Variablen**
+fireRoomTemperature, burnOffStateRaw, operationCycles, statusFlags,
+maxFireRoomTemperature und maxBoardTemperature (Liste samt IDs im Status).
+Archivierung nicht automatisch aktivieren; keine parallele Archivierung der
+Einzel-Topics nötig. Die neue Historie beginnt mit der tatsächlichen Beobachtung.

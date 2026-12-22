@@ -1,0 +1,203 @@
+<?php
+declare(strict_types=1);
+
+/** Read the established MQTT Server Device's decoded JSON tree, never publish or control the stove. */
+final class IPSAHHafnertecAFD
+{
+    const TOPIC = 'hafnertec/afd/snapshot';
+    const ROOMS = ['EG Gang','EG Wohnzimmer','EG Küche','EG Wintergarten'];
+    const MEASUREMENTS = [
+        'fireRoomTemperature'=>[2,-50,1500], 'softwareRevision'=>[1,0,1000*1000],
+        'hardwareRevision'=>[1,0,255], 'batteryPackVoltage'=>[2,0,50],
+        'burnOffStateRaw'=>[1,0,255], 'statusFlags'=>[1,0,4294967295],
+        'externalRelayFlags'=>[1,0,255], 'operationCycles'=>[1,0,2147483647],
+        'maxFireRoomTemperature'=>[2,0,1500], 'maxBoardTemperature'=>[2,0,200],
+        'batteryVoltageApp'=>[2,0,12.5], 'batteryCritical'=>[0,null,null],
+        'burnOffState'=>[3,null,null], 'burnOffPhase'=>[3,null,null]
+    ];
+    const META = ['automatic'=>0,'consecutiveFailures'=>1,'dataAgeSeconds'=>1,'failure'=>3,
+        'gatewayUptimeSeconds'=>1,'lastAttemptOk'=>0,'pollIntervalSeconds'=>1,'quality'=>3,
+        'schema'=>1,'sequence'=>1,'valid'=>0,'version'=>3];
+
+    public static function source(int $configured,int $root): int
+    {
+        if ($configured>0) return $configured;
+        // Installation ID from user's MQTT object tree; checked by name/type before use.
+        return $root===22841?19495:0;
+    }
+    private static function child(int $parent,string $name): int
+    {
+        $matches=[];
+        foreach (IPS_GetChildrenIDs($parent) as $id) {
+            if (IPS_GetName($id)===$name && IPS_GetParent($id)===$parent) $matches[]=$id;
+        }
+        return count($matches)===1?$matches[0]:0;
+    }
+    private static function value(int $parent,string $name,int $type): array
+    {
+        $id=self::child($parent,$name);
+        if (!$id||!IPS_VariableExists($id)) throw new RuntimeException('MQTT-Feld fehlt: '.$name);
+        $v=IPS_GetVariable($id);
+        if (($v['VariableType']??-1)!==$type) throw new RuntimeException('MQTT-Feldtyp: '.$name);
+        $value=GetValue($id);
+        if ($type===2 && (!is_numeric($value)||!is_finite((float)$value))) throw new RuntimeException('Ungültiger Wert: '.$name);
+        if ($type===3 && (!is_string($value)||strlen($value)>200)) throw new RuntimeException('Ungültiger Text: '.$name);
+        return ['ID'=>$id,'Value'=>$value,'Updated'=>(int)($v['VariableUpdated']??0)];
+    }
+    public static function read(int $source,int $now): array
+    {
+        $base=['Schema'=>1,'At'=>$now,'SourceID'=>$source,'Valid'=>false,'Quality'=>'unavailable','WriteEnabled'=>false,
+            'Measurements'=>[],'Raw'=>[],'SourceIDs'=>[],'Meta'=>[],'GatewayAvailability'=>'unknown'];
+        if (!$source) return $base+['Detail'=>'AFD-MQTT-Snapshot nicht zugeordnet.'];
+        try {
+            if (!IPS_InstanceExists($source)||IPS_GetName($source)!==self::TOPIC) throw new RuntimeException('AFD-Snapshot-Identität prüfen.');
+            $meta=[];$ids=[];$updates=[];
+            $before=self::value($source,'gatewayUptimeSeconds',1);
+            $seqBefore=self::value($source,'sequence',1);
+            foreach (self::META as $key=>$type) {
+                $v=self::value($source,$key,$type);$meta[$key]=$v['Value'];$ids[$key]=$v['ID'];$updates[$key]=$v['Updated'];
+            }
+            $measurements=self::child($source,'measurements');$rawRoot=self::child($source,'raw');
+            if (!$measurements||!$rawRoot) throw new RuntimeException('MQTT-Snapshot benötigt dekodierte measurements/raw-Objekte.');
+            $values=[];$raw=[];$sourceIds=[];$rawIds=[];
+            foreach (self::MEASUREMENTS as $key=>[$type,$low,$high]) {
+                $v=self::value($measurements,$key,$type);
+                if (($low!==null&&($v['Value']<$low||$v['Value']>$high))) throw new RuntimeException('Messwert unplausibel: '.$key);
+                $values[$key]=$v['Value'];$sourceIds[$key]=$v['ID'];
+                if (in_array($key,['batteryVoltageApp','batteryCritical','burnOffState','burnOffPhase'],true)) continue;
+                $r=self::value($rawRoot,$key,1);$raw[$key]=$r['Value'];$rawIds[$key]=$r['ID'];
+            }
+            $after=self::value($source,'gatewayUptimeSeconds',1);$seqAfter=self::value($source,'sequence',1);
+            if ($before!==$after||$seqBefore!==$seqAfter||$meta['gatewayUptimeSeconds']!==$after['Value']||$meta['sequence']!==$seqAfter['Value'])
+                throw new RuntimeException('MQTT-Snapshot wird aktualisiert; nächster Leseversuch.');
+            $availability=self::child(IPS_GetParent($source),'hafnertec/afd/availability');
+            if ($availability&&IPS_InstanceExists($availability)) {
+                try {
+                    $v=self::value($availability,'Value',3);
+                    if ($v['Updated']>0&&in_array($v['Value'],['online','offline'],true)) $base['GatewayAvailability']=$v['Value'];
+                } catch(Throwable $ignored) {}
+            }
+            $received=$after['Updated'];$poll=$meta['pollIntervalSeconds'];$reportedAge=$meta['dataAgeSeconds'];
+            $age=$reportedAge>=0&&$received>0&&$received<=$now?$reportedAge+$now-$received:null;
+            $base=array_replace($base,['Meta'=>$meta,'Measurements'=>$values,'Raw'=>$raw,'SourceIDs'=>$sourceIds,
+                'RawSourceIDs'=>$rawIds,'MetaSourceIDs'=>$ids,'ReceivedAt'=>$received,'AgeSeconds'=>$age,
+                'SampleAt'=>$age===null?null:$now-$age]);
+            $valid=$meta['schema']===1&&$meta['sequence']>0&&$meta['valid']===true&&$meta['lastAttemptOk']===true
+                &&$meta['quality']==='ok'&&$poll>=60&&$poll<=3600&&$age!==null&&$age<=$poll+90
+                &&$received>0&&$now-$received<=90&&$base['GatewayAvailability']!=='offline';
+            // Check key decimal conversions against same payload. Symcon's display may round, underlying value is checked.
+            $valid=$valid&&abs($values['fireRoomTemperature']-$raw['fireRoomTemperature']/1000)<=0.011
+                &&$values['burnOffStateRaw']===$raw['burnOffStateRaw']
+                &&$values['operationCycles']===$raw['operationCycles']
+                &&abs($values['batteryPackVoltage']-$raw['batteryPackVoltage']/1000)<=0.011;
+            return array_replace($base,['Valid'=>$valid,'Quality'=>$valid?'ok':'stale_or_invalid',
+                'Detail'=>$valid?'Dekodierter MQTT-Snapshot, Statusphase des AFD-Reglers.':'AFD-Snapshot nicht aktuell, offline oder inkonsistent.']);
+        } catch(Throwable $e) {return $base+['Detail'=>$e->getMessage()];}
+    }
+
+    /** Bound room data to the existing configured sensor IDs; no fresh value means no delta. */
+    public static function rooms(array $profiles,int $now): array
+    {
+        $out=[];
+        foreach ($profiles as $p) {
+            $name=$p['Room']??''; $id=(int)($p['SensorID']??0);
+            if (!in_array($name,self::ROOMS,true)||!$id||!IPS_VariableExists($id)) continue;
+            try {
+                $v=IPS_GetVariable($id);$u=(int)($v['VariableUpdated']??0);$t=GetValue($id);
+                if (!in_array($v['VariableType']??-1,[1,2],true)||!is_numeric($t)||!is_finite((float)$t)||$t<0||$t>45||$u<=$now-1800||$u>$now) continue;
+                $out[$name]=['Temperature'=>round((float)$t,2),'ID'=>$id,'Updated'=>$u,'Relation'=>$name==='EG Wintergarten'?'indirect':'direct'];
+            } catch(Throwable $ignored) {}
+        }
+        return $out;
+    }
+
+    /** A transition is only counted with continuous, newly acquired valid samples. A mid-cycle first sample never invents ignition. */
+    public static function advance(array $history,array $read,array $rooms,int $now): array
+    {
+        $h=$history+['Last'=>null,'Gap'=>true,'Pending'=>null,'Active'=>null,'LastIgnition'=>null,'LastEnd'=>null,'LastEpisode'=>null,'Events'=>[],'ObservedSince'=>null];
+        if (($h['Last']['SourceID']??$read['SourceID'])!==$read['SourceID']) $h=['Last'=>null,'Gap'=>true,'Pending'=>null,'Active'=>null,'LastIgnition'=>null,'LastEnd'=>null,'LastEpisode'=>null,'Events'=>[],'ObservedSince'=>null];
+        if (!$read['Valid']) {$h['Gap']=true;return $h;}
+        $m=$read['Measurements'];$meta=$read['Meta'];$at=(int)$read['SampleAt'];$phase=$m['burnOffPhase'];$previous=$h['Last'];
+        $seq=$meta['sequence'];$uptime=$meta['gatewayUptimeSeconds'];
+        if ($previous&&$previous['Sequence']===$seq&&$uptime>=$previous['Uptime']) return $h;
+        $continuous=$previous&&!$h['Gap']&&$seq===$previous['Sequence']+1&&$uptime>=$previous['Uptime']
+            &&$at>$previous['At']&&$at-$previous['At']<=max(180,2*$meta['pollIntervalSeconds']+90);
+        $h['ObservedSince']=$h['ObservedSince']??$at;
+        $h['Last']=['At'=>$at,'Sequence'=>$seq,'Uptime'=>$uptime,'Phase'=>$phase,'SourceID'=>$read['SourceID']];
+        $h['Gap']=false;
+        $idle=['idle','ended','no_ignition'];
+        if (!$continuous) {
+            if ($h['Active']) {$e=$h['Active'];$e['Interrupted']=true;$e['EndedAt']=null;$h['LastEpisode']=$e;}
+            $h['Active']=null;$h['Pending']=null;
+            return $h;
+        }
+        $old=$previous['Phase'];
+        if (in_array($phase,['ignition','burning'],true)&&in_array($old,$idle,true)) {
+            $h['Pending']=['StartAt'=>$at,'PreviousAt'=>$previous['At'],'RoomStart'=>$rooms];
+        } elseif ($phase==='ignition'&&in_array($old,['closing','glow'],true)&&!$h['Active']) {
+            $h['Pending']=['StartAt'=>$at,'PreviousAt'=>$previous['At'],'RoomStart'=>$rooms];
+        }
+        if ($phase==='burning'&&$h['Pending']&&!$h['Active']) {
+            $p=$h['Pending'];$h['Active']=$p+['ConfirmedAt'=>$at,'PeakC'=>$m['fireRoomTemperature'],'LastAt'=>$at,'RoomDelta'=>[],'Interrupted'=>false];
+            $h['LastIgnition']=$p['StartAt'];
+            $h['Events'][]=['At'=>$p['StartAt'],'PreviousAt'=>$p['PreviousAt'],'Type'=>'observed_ignition'];
+            $h['Events']=array_slice($h['Events'],-128);$h['Pending']=null;
+        } elseif (in_array($phase,array_merge($idle,['fault','special','unknown']),true)) $h['Pending']=null;
+        if ($h['Active']) {
+            $a=$h['Active'];$a['PeakC']=max($a['PeakC'],$m['fireRoomTemperature']);$a['LastAt']=$at;
+            foreach ($rooms as $name=>$r) {
+                $start=$a['RoomStart'][$name]??null;
+                if ($start&&$start['ID']===$r['ID']) $a['RoomDelta'][$name]=['DeltaK'=>round($r['Temperature']-$start['Temperature'],2),'Temperature'=>$r['Temperature'],'Relation'=>$r['Relation']];
+            }
+            if (in_array($phase,$idle,true)) {
+                $a['EndedAt']=$at;$a['DurationSeconds']=$at-$a['StartAt'];$h['LastEnd']=$at;$h['LastEpisode']=$a;$h['Active']=null;
+            } elseif (in_array($phase,['unknown','special','fault'],true)) {
+                $a['Interrupted']=true;$a['EndedAt']=null;$h['LastEpisode']=$a;$h['Active']=null;$h['Pending']=null;
+            } else $h['Active']=$a;
+        }
+        return $h;
+    }
+    public static function summary(array $read,array $h,array $rooms,int $now): array
+    {
+        $today=strtotime('today',$now);
+        $events=$h['Events']??[];
+        $read['History']=['ObservedSince'=>$h['ObservedSince']??null,'LastIgnition'=>$h['LastIgnition']??null,
+            'LastEnd'=>$h['LastEnd']??null,'ObservedIgnitionsToday'=>count(array_filter($events,static fn($e)=>$e['At']>=$today&&$e['At']<=$now)),
+            'Active'=>$h['Active']??null,'LastEpisode'=>$h['LastEpisode']??null,'RecentEvents'=>array_slice($events,-20),
+            'Detail'=>'Nur beobachtete, aufeinanderfolgende AFD-Phasenwechsel; kein exakt gemessener Zündzeitpunkt und keine lückenlose Historie vor Installation.'];
+        $read['Rooms']=$rooms;
+        $read['RoomContext']=['Direct'=>array_slice(self::ROOMS,0,3),'Indirect'=>[self::ROOMS[3]],'AttributionConfirmed'=>false];
+        $read['ArchiveRecommendation']=array_intersect_key($read['SourceIDs'],array_flip(['fireRoomTemperature','burnOffStateRaw','operationCycles','statusFlags','maxFireRoomTemperature','maxBoardTemperature']));
+        return $read;
+    }
+
+    public static function current(array $s,int $now): array
+    {
+        if (!$s) return ['Valid'=>false,'Quality'=>'unavailable','Detail'=>'AFD noch nicht ausgewertet.'];
+        if (($s['Valid']??false)!==true) return $s;
+        if (!isset($s['At'])||$s['At']>$now||$now-$s['At']>90||!isset($s['ReceivedAt'])||$s['ReceivedAt']>$now||$now-$s['ReceivedAt']>90||!isset($s['SampleAt'])||
+            $s['SampleAt']>$now||$now-$s['SampleAt']>($s['Meta']['pollIntervalSeconds']??60)+90) {
+            $s['Valid']=false;$s['Quality']='stale_or_invalid';$s['Detail']='Keine aktuelle AFD-Messung.';
+        }
+        return $s;
+    }
+    public static function render(array $s): string
+    {
+        $esc=static fn($v)=>htmlspecialchars((string)$v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
+        $valid=($s['Valid']??false)===true;$m=$s['Measurements']??[];$h=$s['History']??[];
+        $fmt=static fn($key,$unit='',$digits=1)=>$valid&&isset($m[$key])?number_format((float)$m[$key],$digits,',','.').' '.$unit:'–';
+        $at=static fn($ts)=>is_int($ts)&&$ts>0?date('d.m. H:i',$ts):'Noch nicht beobachtet';
+        $phase=$valid?($m['burnOffState']??'Unbekannt'):'Keine aktuellen Daten';
+        $metrics=['Feuerraum'=>$fmt('fireRoomTemperature','°C'),'Abbrandstatus'=>$phase,'Letztes beobachtetes Einheizen'=>$at($h['LastIgnition']??null),
+            'Heute beobachtete Heizstarts'=>(string)($h['ObservedIgnitionsToday']??'–'),'Betriebszyklen'=>$fmt('operationCycles','',0),
+            'Max. Feuerraum (AFD)'=>$fmt('maxFireRoomTemperature','°C'),'Max. Platine'=>$fmt('maxBoardTemperature','°C'),'Versorgung'=>$fmt('batteryPackVoltage','V',3)];
+        $html='<div class="ha-panel" style="margin:12px 0;background:#fff;border:1px solid #dce4eb;border-radius:13px;padding:16px;color:#172e3e;font-family:system-ui"><div style="display:flex;align-items:center;gap:12px"><span aria-hidden="true" style="font-size:30px">'.($valid&&in_array($m['burnOffPhase']??'',['ignition','burning','glow'],true)?'🔥':'○').'</span><div><h2 style="margin:0">Kachelofen · Hafnertec AFD</h2><small>'.$esc($valid?'AFD-Messung aktuell':'AFD nicht aktuell').' · nur lesend</small></div></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-top:12px">';
+        foreach ($metrics as $label=>$value) $html.='<div style="padding:10px;border:1px solid #e1e9ee;border-radius:9px;background:#f7f9fa"><small>'.$esc($label).'</small><strong style="display:block;font-size:19px">'.$esc($value).'</strong></div>';
+        $html.='</div><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">';
+        foreach (self::ROOMS as $room) {
+            $r=$s['Rooms'][$room]??null;$delta=$valid?($h['Active']['RoomDelta'][$room]['DeltaK']??null):null;
+            $html.='<div style="padding:8px 11px;background:#fff4e8;border-radius:8px"><b>'.$esc($room).'</b> · '.$esc($room===self::ROOMS[3]?'indirekt':'direkt').'<br>'.$esc($r?number_format($r['Temperature'],1,',','.').' °C':'Raumwert fehlt').($delta!==null?' · Δ '.$esc(number_format($delta,1,',','.')).' K':'').'</div>';
+        }
+        return $html.'</div><p style="font-size:12px;color:#607486;margin:10px 0 0">Wärmeverbund und beobachtete Temperaturänderung; keine gemessene Ofenleistung oder Fernwärmeeinsparung. Statusphase ist keine Sicherheitsfreigabe.</p></div>';
+    }
+}
