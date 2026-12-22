@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.28 · Hafnertec AFD, tatsächliche Abbrandphasen, Kachelofen & Wärmeverbund, animiertes Anlagenschema. Nur Analyse."
+      "caption": "V0.29 · Hafnertec AFD, tatsächliche Abbrandphasen, Kachelofen & Wärmeverbund, animiertes Anlagenschema. Nur Analyse."
     },
     {
       "type": "SelectObject",
@@ -35,7 +35,7 @@
         {
           "type": "SelectInstance",
           "name": "AFDSnapshotID",
-          "caption": "MQTT Server Gerät hafnertec/afd/snapshot (0 = bekannte Installation automatisch)"
+          "caption": "MQTT Server Gerät hafnertec/afd/snapshot (0 = bekannte Installation automatisch: #18485)"
         },
         {
           "type": "Label",

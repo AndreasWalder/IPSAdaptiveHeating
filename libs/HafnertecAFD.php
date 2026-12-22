@@ -22,8 +22,19 @@ final class IPSAHHafnertecAFD
     public static function source(int $configured,int $root): int
     {
         if ($configured>0) return $configured;
-        // Installation ID from user's MQTT object tree; checked by name/type before use.
-        return $root===22841?19495:0;
+        if ($root!==22841) return 0;
+        // Verified object tree: hafnertec #10254 / afd #18760 / snapshot #18485.
+        // Discover the unique matching instance in the known topic category if rebuilt.
+        try {
+            if (IPS_ObjectExists(18760)&&IPS_GetName(18760)==='afd'&&IPS_GetParent(18760)===10254
+                &&IPS_ObjectExists(10254)&&IPS_GetName(10254)==='hafnertec') {
+                $id=self::child(18760,self::TOPIC);
+                if ($id&&IPS_InstanceExists($id)) return $id;
+            }
+        } catch(Throwable $ignored) {}
+        // Keep retry timer enabled even when the expected instance is temporarily absent.
+        // read() still requires an instance with the exact MQTT topic name.
+        return 18485;
     }
     private static function child(int $parent,string $name): int
     {
@@ -77,10 +88,22 @@ final class IPSAHHafnertecAFD
                     if ($v['Updated']>0&&in_array($v['Value'],['online','offline'],true)) $base['GatewayAvailability']=$v['Value'];
                 } catch(Throwable $ignored) {}
             }
+            // The independent scalar MQTT topics receive samples only on successful new polls.
+            // Prefer these for archive recommendations, rather than the heartbeat-updated
+            // decoded JSON fields that may retain the last reading across a failed poll.
+            $archiveSources=[];
+            foreach (['fireRoomTemperature','burnOffStateRaw','operationCycles','statusFlags','maxFireRoomTemperature','maxBoardTemperature'] as $key) {
+                try {
+                    $topic=self::child(IPS_GetParent($source),'hafnertec/afd/'.$key);
+                    if (!$topic||!IPS_InstanceExists($topic)) continue;
+                    $v=self::value($topic,'Value',self::MEASUREMENTS[$key][0]);
+                    $archiveSources[$key]=$v['ID'];
+                } catch(Throwable $ignored) {}
+            }
             $received=$after['Updated'];$poll=$meta['pollIntervalSeconds'];$reportedAge=$meta['dataAgeSeconds'];
             $age=$reportedAge>=0&&$received>0&&$received<=$now?$reportedAge+$now-$received:null;
             $base=array_replace($base,['Meta'=>$meta,'Measurements'=>$values,'Raw'=>$raw,'SourceIDs'=>$sourceIds,
-                'RawSourceIDs'=>$rawIds,'MetaSourceIDs'=>$ids,'ReceivedAt'=>$received,'AgeSeconds'=>$age,
+                'RawSourceIDs'=>$rawIds,'MetaSourceIDs'=>$ids,'ArchiveSourceIDs'=>$archiveSources,'ReceivedAt'=>$received,'AgeSeconds'=>$age,
                 'SampleAt'=>$age===null?null:$now-$age]);
             $valid=$meta['schema']===1&&$meta['sequence']>0&&$meta['valid']===true&&$meta['lastAttemptOk']===true
                 &&$meta['quality']==='ok'&&$poll>=60&&$poll<=3600&&$age!==null&&$age<=$poll+90
@@ -167,7 +190,12 @@ final class IPSAHHafnertecAFD
             'Detail'=>'Nur beobachtete, aufeinanderfolgende AFD-Phasenwechsel; kein exakt gemessener Zündzeitpunkt und keine lückenlose Historie vor Installation.'];
         $read['Rooms']=$rooms;
         $read['RoomContext']=['Direct'=>array_slice(self::ROOMS,0,3),'Indirect'=>[self::ROOMS[3]],'AttributionConfirmed'=>false];
-        $read['ArchiveRecommendation']=array_intersect_key($read['SourceIDs'],array_flip(['fireRoomTemperature','burnOffStateRaw','operationCycles','statusFlags','maxFireRoomTemperature','maxBoardTemperature']));
+        $fallback=array_intersect_key($read['SourceIDs'],array_flip(['fireRoomTemperature','burnOffStateRaw','operationCycles','statusFlags','maxFireRoomTemperature','maxBoardTemperature']));
+        $read['ArchiveRecommendation']=array_replace($fallback,$read['ArchiveSourceIDs']??[]);
+        foreach (['valid','sequence','quality','lastAttemptOk'] as $key) {
+            if (isset($read['MetaSourceIDs'][$key])) $read['ArchiveRecommendation']['snapshot_'.$key]=$read['MetaSourceIDs'][$key];
+        }
+        $read['ArchiveRecommendationDetail']='Ein Archiv je Messsignal; bevorzugt Einzel-Topic (nur erfolgreiche Abfragen), Snapshot-Felder nur als Fallback. Snapshot-Qualität/Sequenz ergänzen. Keine automatische Archivierung.';
         return $read;
     }
 

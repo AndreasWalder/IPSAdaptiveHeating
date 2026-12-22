@@ -193,7 +193,7 @@ Weiterhin ausschließlich lesend; keine Änderungen an Danfoss, KNX, Ereignissen
 ## v0.28 – Hafnertec AFD (ESP32 / MQTT)
 
 Die bereits angelegte MQTT Server Device-Instanz `hafnertec/afd/snapshot` wird
-lesend übernommen (bekannte Anlage: 19495; andernfalls im Modul unter
+lesend übernommen (bekannte Anlage: 18485, unter 10254 / 18760; andernfalls im Modul unter
 Kachelofen den **Snapshot-Instanz** auswählen). Erwartet die von Symcon
 dekodierten Kinder `measurements`, `raw` und die Metadaten von Firmware 0.3.0.
 Keine IP-Adresse, kein WLAN-Kennwort und keine MQTT-Zugangsdaten erforderlich.
@@ -222,8 +222,15 @@ Keine zweite MQTT-Verbindung, keine neuen doppelten Messwertvariablen.
   direkten Bluetooth-/MQTT-Schreibbefehle. Die vorhandene RoomsCatalog
   Heizungsfreigabe bleibt maßgeblich.
 
-Archivierung: Empfohlen sind die bereits vorhandenen **Snapshot-Variablen**
+Archivierung: Bevorzugt die vorhandenen **Einzel-Topic-Variablen**
 fireRoomTemperature, burnOffStateRaw, operationCycles, statusFlags,
 maxFireRoomTemperature und maxBoardTemperature (Liste samt IDs im Status).
-Archivierung nicht automatisch aktivieren; keine parallele Archivierung der
-Einzel-Topics nötig. Die neue Historie beginnt mit der tatsächlichen Beobachtung.
+Einzel-Topics werden bei neuen erfolgreichen Abfragen aktualisiert, während der
+Snapshot auch bei Fehlern mit alten Messwerten aktualisiert werden kann.
+Snapshot-Qualität, Gültigkeit, Sequenz und letzter Versuch ergänzen die Auswertung.
+Nur ein Archiv je Messsignal, keine parallele Archivierung von measurements/raw.
+Archivierung nicht automatisch aktivieren. Die neue Historie beginnt mit der tatsächlichen Beobachtung.
+
+### v0.29 – bestätigte AFD-Objektzuordnung
+
+Snapshot #18485 anhand der vollständigen Objekt-ID-Liste korrigiert; automatische Suche im bekannten MQTT-Zweig #18760. Archivempfehlungen bevorzugen die erfolgreichen Einzel-Topics gegenüber heartbeat-aktualisierten Snapshot-Messfeldern.
