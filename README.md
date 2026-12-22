@@ -234,3 +234,44 @@ Archivierung nicht automatisch aktivieren. Die neue Historie beginnt mit der tat
 ### v0.29 – bestätigte AFD-Objektzuordnung
 
 Snapshot #18485 anhand der vollständigen Objekt-ID-Liste korrigiert; automatische Suche im bekannten MQTT-Zweig #18760. Archivempfehlungen bevorzugen die erfolgreichen Einzel-Topics gegenüber heartbeat-aktualisierten Snapshot-Messfeldern.
+
+## v0.30 – AFD-Archiv, Wärmewirkung und Danfoss-Vertiefung
+
+- Die Gesamtanalyse übernimmt Version und Build aus der installierten
+  `library.json`. V0.30/Build 31; bisherige IDs, Lernsignaturen und Regelparameter bleiben erhalten.
+- Bei vollständiger Analyse wird die AFD-Historie ab Lernbeginn, maximal ab
+  Mitternacht vor 30 Tagen, aus vorhandenen Archiven rekonstruiert.
+  **Benötigt** werden Feuerraumtemperatur (41194), Abbrandstatuscode (17255),
+  Snapshot-Sequenz (52170), Gültigkeit (23532) und letzter Abfrageerfolg (33808)
+  in der bekannten Installation. Die Zuordnung wird zur Laufzeit aus dem lokal
+  geprüften MQTT-Baum gewonnen. Archivstatus je empfohlenem Signal steht im
+  JSON und der Heizungsübersicht; bereits geloggte dekodierte Temperatur- und
+  Statuscodefelder können als Fallback dienen. Keine automatische Archivierung.
+- Archivrekonstruktion: nur neue Sequenzwerte mit gültigem Snapshot und
+  erfolgreichem letztem Versuch, Zeitlücken und Sequenzsprünge/-reset trennen
+  Beobachtungen. Ein Erstwert während eines Abbrands ist kein Heizstart.
+  Codierung der AFD-Firmware 0.3.0/Schema 1. Sekundenauflösung des Archivs:
+  Zustand zwei Sekunden nach Sequenzzeitpunkt, keine behauptete atomare
+  MQTT-Aufzeichnung und kein exakter Anzündzeitpunkt.
+- Tages-, Kalenderwochen- und Monatszahlen zeigen **beobachtete** Starts und
+  Enden, kontinuierlich belegte Zeit und Abdeckungsgrad; bei fehlender
+  Beobachtung unbekannte statt Null-Werte. Live beobachtete Starts bleiben
+  getrennt von Archivstarts, nicht addiert. Maximal 24 jüngste Ereignisse
+  mit Details, Zählung über alle beobachteten Episoden.
+- Feuerraum nach belegtem Abbrandende sowie vier zugeordnete Räume bei
+  Start und +1/2/4/6/8 h; kein Fortschreiben über Lücken oder einen
+  weiteren beobachteten Heizstart. Raum/Station-Kontext stammt aus dem
+  vorhandenen Sieben-Tage-Archiv. Fernwärme Gesamtstation jeweils sechs
+  Stunden vorher/nachher, nur bei belegten Zählergrenzen; Außentemperatur
+  und AFD-Abdeckungsgrad als Kontext. Keine kausale Energiebilanz des Ofens.
+- Neue gemeinsame, zeitgleiche Vorlaufüberschreitungs-Auswertung nach
+  M2-Positionsgruppen und P5-Ausgang, einschließlich belegter Dauer und
+  Expositionsanteil. Geschätzte Ventilstellung bzw. Ausgang sind kein
+  Nachweis von hydraulischem Durchfluss, Speicherladung oder Ursache.
+- Kompakte Historie in der bestehenden Heizungsübersicht, AFDStatus,
+  Live-Anlagenschema und Gesamtanalyse, mit Datenstand und ohne separate
+  Sensorvariablen. Die 30-s-AFD-/Live-Timer lesen keine langen Archive;
+  neuer Archivstand beim vollständigen Lauf (automatisch alle 30 min
+  sofern AutoAnalysis aktiv). Bestehende Download-/Größenbegrenzung gilt weiter.
+- Regression: `tests/afd_archive.php`, `tests/plant_diagnostics.php`,
+  `tests/diagnostic_report.php` und alle vorhandenen Tests.

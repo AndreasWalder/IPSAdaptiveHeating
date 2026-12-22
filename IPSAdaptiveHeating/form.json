@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.29 · Hafnertec AFD, tatsächliche Abbrandphasen, Kachelofen & Wärmeverbund, animiertes Anlagenschema. Nur Analyse."
+      "caption": "V0.30 · Hafnertec-Archiv, Abbrand- und Abkühlhistorie, Wärmeverbund, Danfoss M2/P5-Vergleich. Nur Analyse."
     },
     {
       "type": "SelectObject",
@@ -39,7 +39,7 @@
         },
         {
           "type": "Label",
-          "caption": "Verwendet den bereits dekodierten MQTT-Snapshot, keine zusätzlichen Messwertvariablen. Status und Historie für Alexa werden alle 30 Sekunden aktualisiert."
+          "caption": "Verwendet den bereits dekodierten MQTT-Snapshot, keine zusätzlichen Messwertvariablen. Status für Alexa alle 30 Sekunden; Archivhistorie bei der 7-Tage-Analyse. Erforderliche Archivquellen: Temperatur, Statuscode, Snapshot-Sequenz, valid und lastAttemptOk."
         },
         {
           "type": "ValidationTextBox",

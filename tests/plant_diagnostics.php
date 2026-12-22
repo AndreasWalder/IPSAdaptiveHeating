@@ -57,3 +57,11 @@ pcheck($y['Report']['IndependentCoveredWeeks']===2&&$y['Report']['State']==='Man
 $w['Signature']='changed';
 pcheck(IPSAHPlantDiagnostics::study($x['Stored'],$w,$tz)['Report']['IndependentCoveredWeeks']===1,'Changed plan excludes older weeks');
 echo "OK: spike episodes, paired tracking, heat counter gaps/reset/DST, full demand coverage, schedule evidence and independent study weeks\n";
+$flow=[['A'=>0,'B'=>120,'V'=>45.0],['A'=>120,'B'=>240,'V'=>40.0],['A'=>240,'B'=>360,'V'=>44.0]];
+$m2=[['A'=>0,'B'=>240,'V'=>60.0],['A'=>240,'B'=>360,'V'=>90.0]];
+$p5=[['A'=>0,'B'=>120,'V'=>1.0],['A'=>120,'B'=>240,'V'=>0.0]]; // last 120s absent
+$j=IPSAHPlantDiagnostics::spikes($flow,[],[],[],0,360,42,$tz,['M2Position'=>$m2,'Relay5'=>$p5])['ContextComparison']['JointM2Relay5'];
+pcheck($j['PairedSeconds']===240&&$j['EvidenceState']==='LimitedCoverage','joint uses only simultaneously covered time');
+pcheck($j['States']['50–<75%']['P5 on']['AboveLimitPercent']===100.0&&$j['States']['50–<75%']['P5 off']['AboveLimitPercent']===0.0,'same M2 band different P5 state');
+pcheck(!isset($j['States']['75–100%'])&&!$j['CauseConfirmed'],'missing P5 not falsely off; no causal claim');
+echo "OK: joint M2/P5 exposure and missing source guard\n";

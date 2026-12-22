@@ -196,6 +196,34 @@ final class IPSAHPlantDiagnostics
             }
             unset($v);
         }
+        // Joint exposure: compare the same M2 position bands with P5 on/off.
+        // Match all three intervals; missing signals never count as "off".
+        $m2=$signals['M2Position']??[];$p5=$signals['Relay5']??[];
+        $joint=['PairedSeconds'=>0,'FlowCoveragePercent'=>null,'States'=>[],'EvidenceState'=>'Unavailable','CauseConfirmed'=>false];
+        $i=0;$j=0;$k=0;
+        while (isset($flow[$i],$m2[$j],$p5[$k])) {
+            $f=$flow[$i];$m=$m2[$j];$p=$p5[$k];
+            $a=max($f['A'],$m['A'],$p['A']);$b=min($f['B'],$m['B'],$p['B']);
+            if ($a<$b&&in_array($p['V'],[0.0,1.0],true)) {
+                $dt=$b-$a;$joint['PairedSeconds']+=$dt;
+                $band=$categories['M2Position']($m['V']);$state=$p['V']===1.0?'P5 on':'P5 off';
+                $v=$joint['States'][$band][$state]??['CoveredSeconds'=>0,'AboveLimitSeconds'=>0,'FlowSum'=>0.0];
+                $v['CoveredSeconds']+=$dt;$v['AboveLimitSeconds']+=$f['V']>$limit?$dt:0;$v['FlowSum']+=$f['V']*$dt;
+                $joint['States'][$band][$state]=$v;
+            }
+            if ($f['B']===$b) $i++;
+            if ($m['B']===$b) $j++;
+            if ($p['B']===$b) $k++;
+        }
+        foreach ($joint['States'] as &$band) foreach ($band as &$v) {
+            $v['AboveLimitPercent']=round(100*$v['AboveLimitSeconds']/$v['CoveredSeconds'],2);
+            $v['MeanFlowC']=round($v['FlowSum']/$v['CoveredSeconds'],2);unset($v['FlowSum']);
+            $v['SufficientExposure']=$v['CoveredSeconds']>=3600;
+        }
+        unset($band,$v);
+        $joint['FlowCoveragePercent']=$covered?round(100*$joint['PairedSeconds']/$covered,2):null;
+        $joint['EvidenceState']=$joint['PairedSeconds']===0?'Unavailable':($joint['PairedSeconds']<3600||$joint['PairedSeconds']<0.5*$covered?'LimitedCoverage':'Observed');
+        $joint['Limitation']='Zeitgleich belegte FBH-Vorlaufwerte, geschätzte M2-Position und P5-Reglerausgang; kein belegter Pumpenlauf oder Ladezustand.';
         // All episodes, including those outside the display's highest 20.
         $rise=0;$noRise=0;$unknown=0;
         foreach ($runs as $r) {
@@ -205,7 +233,7 @@ final class IPSAHPlantDiagnostics
             if ($first===null||$last===null||$context['CoveredSeconds']<($b-$a+1)) {$unknown++;continue;}
             if ($last-$first>=1.0) $rise++;else $noRise++;
         }
-        return ['SignalComparisons'=>$groups,'TankEpisodeContext'=>['EpisodesWithRiseAtLeast1K'=>$rise,'EpisodesWithoutSignificantRise'=>$noRise,'EpisodesWithoutCoverage'=>$unknown,'TotalEpisodes'=>count($runs)],
+        return ['SignalComparisons'=>$groups,'JointM2Relay5'=>$joint,'TankEpisodeContext'=>['EpisodesWithRiseAtLeast1K'=>$rise,'EpisodesWithoutSignificantRise'=>$noRise,'EpisodesWithoutCoverage'=>$unknown,'TotalEpisodes'=>count($runs)],
             'CauseConfirmed'=>false,'Limitation'=>'Vergleich belegter Zeitanteile mit und ohne Vorlaufüberschreitung. Relais melden Ausgänge, M1/M2 geschätzte Positionen; Speicheranstieg und zeitliche Nähe sind kein Lade- oder Ursachennachweis. Kurze Abdeckung nicht verallgemeinern.'];
     }
 

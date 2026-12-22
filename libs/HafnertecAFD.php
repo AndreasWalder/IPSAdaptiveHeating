@@ -226,6 +226,54 @@ final class IPSAHHafnertecAFD
             $r=$s['Rooms'][$room]??null;$delta=$valid?($h['Active']['RoomDelta'][$room]['DeltaK']??null):null;
             $html.='<div style="padding:8px 11px;background:#fff4e8;border-radius:8px"><b>'.$esc($room).'</b> · '.$esc($room===self::ROOMS[3]?'indirekt':'direkt').'<br>'.$esc($r?number_format($r['Temperature'],1,',','.').' °C':'Raumwert fehlt').($delta!==null?' · Δ '.$esc(number_format($delta,1,',','.')).' K':'').'</div>';
         }
-        return $html.'</div><p style="font-size:12px;color:#607486;margin:10px 0 0">Wärmeverbund und beobachtete Temperaturänderung; keine gemessene Ofenleistung oder Fernwärmeeinsparung. Statusphase ist keine Sicherheitsfreigabe.</p></div>';
+        $html.='</div>';
+        $archive=$s['ArchiveHistory']??[];
+        if ($archive) {
+            $num=static fn($v,$digits=1)=>$v===null?'–':number_format((float)$v,$digits,',','.');
+            $html.='<section style="margin-top:16px;border-top:1px solid #dce4eb;padding-top:12px"><h3 style="margin:0 0 8px">Beobachtete Abbrände im Archiv</h3><small>Archivstand: '.$esc($archive['ArchiveAt']??'–').' · Abdeckung '.$num($archive['CoveragePercent']??null).'%</small><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:10px 0">';
+            foreach (['Day'=>'Heute','Week'=>'Diese Kalenderwoche','Month'=>'Dieser Monat'] as $key=>$label) {
+                $period=$archive[$key]??[];
+                $html.='<div style="padding:8px;background:#fff4e8;border-radius:8px"><small>'.$esc($label).'</small><strong style="display:block;font-size:21px">'.$esc($period['ObservedStarts']??'–').'</strong><small>Starts · '.$num($period['CoveragePercent']??null).'% belegt</small></div>';
+            }
+            $html.='</div><p>Letzter archivisch beobachteter Start: <b>'.$esc($at($archive['LastIgnition']??null)).'</b> · Ende: '.$esc($at($archive['LastEnd']??null)).'</p>';
+            if (!empty($archive['Daily'])) {
+                $html.='<div style="display:flex;align-items:end;gap:4px;overflow-x:auto;min-height:80px" aria-label="Beobachtete Heizstarts der letzten Tage">';
+                $days=array_slice($archive['Daily'],-14);$max=max(1,...array_map(static fn($v)=>(int)($v['ObservedStarts']??0),$days));
+                foreach ($days as $day) {
+                    $count=$day['ObservedStarts']??null;$height=$count===null?4:max(3,round(46*$count/$max));
+                    $html.='<div style="min-width:30px;text-align:center" title="'.$esc($day['Date'].' · '.($count??'nicht belegt').' Starts · '.$num($day['CoveragePercent']).'% Abdeckung').'"><small>'.$esc($count??'–').'</small><div style="height:'.$esc($height).'px;background:'.($count===null?'#c2cbd1':'#d78336').';border-radius:3px"></div><small>'.$esc(substr($day['Date'],8,2)).'.</small></div>';
+                }
+                $html.='</div>';
+            }
+            if (!empty($archive['ResponseSummary']['Rooms'])) {
+                $html.='<details><summary>Mittlere beobachtete Raumtemperaturänderung</summary>';
+                foreach ($archive['ResponseSummary']['Rooms'] as $name=>$v) {
+                    $html.='<div><b>'.$esc($name).'</b>';
+                    foreach ($v['Points'] as $p) if ($p['Hours']>0) $html.=' · +'.$esc($p['Hours']).'h: '.$num($p['MeanDeltaK'],2).' K (n='.$esc($p['Episodes']).')';
+                    $html.='</div>';
+                }
+                $html.='<p>'.$esc($archive['ResponseSummary']['Detail']).'</p></details>';
+            }
+            foreach (array_slice($archive['Episodes']??[],0,8) as $e) {
+                $html.='<details style="margin-top:10px"><summary><b>'.$esc($at($e['StartAt'])).'</b> · '.$esc($e['State']).' · Spitze '.$num($e['PeakC']).' °C · Dauer '.$num(isset($e['DurationSeconds'])?$e['DurationSeconds']/60:null,0).' min</summary>';
+                if (!empty($e['Cooldown'])) {
+                    $html.='<p>Abkühlverlauf nach beobachtetem Ende: ';
+                    foreach ($e['Cooldown'] as $p) $html.=$esc('+'.$p['Hours'].'h: '.$num($p['TemperatureC']).' °C').' · ';
+                    $html.='</p>';
+                }
+                foreach ($e['RoomResponse']??[] as $name=>$room) {
+                    $html.='<div><b>'.$esc($name).'</b> ('.$esc($room['Relation']).') · Start '.$num($room['BaselineC']).' °C';
+                    foreach ($room['Points'] as $p) if ($p['Hours']>0) $html.=' · +'.$esc($p['Hours']).'h: '.$num($p['DeltaK'],2).' K';
+                    $html.='</div>';
+                }
+                $energy=$e['FernwaermeComparison']??[];
+                $html.='<p>Fernwärme Gesamtstation: 6 h vorher '.$num($energy['Before']['EnergyKWh']??null).' kWh / nachher '.$num($energy['After']['EnergyKWh']??null).' kWh (kein Einsparungsnachweis).</p></details>';
+            }
+            $html.='<details><summary>Archivquellen und Loggingstatus</summary>';
+            foreach ($archive['ArchiveLogging']??[] as $key=>$log)
+                $html.='<div>'.$esc($key).' #'.$esc($log['VariableID']).' · '.$esc($log['State']).(isset($log['HistoryReadState'])?' · '.$esc($log['HistoryReadState']):'').(!empty($log['Required'])?' · erforderlich':'').'</div>';
+            $html.='</details><p style="font-size:12px;color:#607486">'.$esc($archive['Detail']??'').'</p></section>';
+        }
+        return $html.'<p style="font-size:12px;color:#607486;margin:10px 0 0">Wärmeverbund und beobachtete Temperaturänderung; keine gemessene Ofenleistung oder Fernwärmeeinsparung. Statusphase ist keine Sicherheitsfreigabe.</p></div>';
     }
 }

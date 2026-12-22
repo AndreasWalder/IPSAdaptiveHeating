@@ -12,7 +12,8 @@ $profiles=[['Room'=>'Example','Floor'=>'Fliesen','WarmDay'=>true,'Password'=>'ne
 $points=[['Room'=>'Example','Day'=>7,'Time'=>'00:00','Mode'=>'Standby','Target'=>22]];
 $preview=['At'=>$at,'Rooms'=>[],'WriteEnabled'=>false];
 $r=IPSAHDiagnosticReport::build($analysis,$mapping,$profiles,$points,$preview,['RootID'=>12,'ApiKey'=>'never-export'],'OK');
-ensure($r['ModuleVersion']==='0.27','Current module version');
+$manifest=json_decode(file_get_contents(__DIR__.'/../library.json'),true,512,JSON_THROW_ON_ERROR);
+ensure($r['ModuleVersion']===$manifest['version']&&$r['ModuleBuild']===$manifest['build'],'Version and build from installed manifest');
 ensure($r['GeneratedAt']===$at&&$r['SchedulePreview']['At']===$at,'Timestamp mismatch');
 ensure($r['Summary']['HeatedRooms']===1&&$r['Summary']['MonitoredRooms']===1,'Room count');
 ensure($r['Summary']['ScheduleConflicts']===1&&$r['Summary']['Warnings']===4,'Diagnostics count');
