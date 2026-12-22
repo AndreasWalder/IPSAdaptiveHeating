@@ -70,5 +70,5 @@ $sig=IPSAHAFDArchive::signature($source,[['Room'=>'EG Küche','SensorID'=>123]])
 acCheck($sig!==IPSAHAFDArchive::signature($source,[['Room'=>'EG Küche','SensorID'=>124]]),'changed room invalidates previous archive');
 $summary=['Valid'=>false,'ArchiveHistory'=>$x];
 $html=IPSAHHafnertecAFD::render($summary);
-acCheck(str_contains($html,'Abkühlverlauf')&&str_contains($html,'Dieser Monat')&&str_contains($html,'Keine aktuellen Daten'),'history remains separate when live AFD stale');
+acCheck(str_contains($html,'Abkühlverlauf')&&str_contains($html,'Feuerraum-Abkühlkurve')&&str_contains($html,'Dieser Monat')&&str_contains($html,'Keine aktuellen Daten'),'history remains separate when live AFD stale');
 echo "OK: sequence-based archive history, gaps/restarts, calendar counts, room impact, cooldown, counter context, logging fallback, read-only rendering\n";

@@ -209,6 +209,36 @@ final class IPSAHHafnertecAFD
         }
         return $s;
     }
+    /** A compact static diagram; missing sampled offsets break the line rather than interpolating across a gap. */
+    private static function cooldownChart(array $points): string
+    {
+        $vs=[];
+        foreach ($points as $p) {
+            $v=$p['TemperatureC']??null;
+            if (is_numeric($v)&&is_finite((float)$v)) $vs[]=(float)$v;
+        }
+        if (!$vs) return '';
+        $low=min($vs);$high=max($vs);$range=max(1.0,$high-$low);$coords=[];$paths=[];$dots='';
+        foreach ($points as $p) {
+            $v=$p['TemperatureC']??null;$h=$p['Hours']??null;
+            if (!is_numeric($v)||!is_finite((float)$v)||!is_numeric($h)||$h<0||$h>8) {
+                if ($coords) {$paths[]=$coords;$coords=[];}
+                continue;
+            }
+            $x=38+($h/8)*248;$y=76-(($v-$low)/$range)*55;
+            $x=number_format($x,2,'.','');$y=number_format($y,2,'.','');
+            $coords[]=$x.','.$y;
+            $dots.='<circle cx="'.$x.'" cy="'.$y.'" r="3" fill="#c56b25"><title>+'.(int)$h.' h: '.number_format((float)$v,1,',','.').' °C</title></circle>';
+        }
+        if ($coords) $paths[]=$coords;
+        $svg='<svg role="img" aria-label="Beobachtete Feuerraum-Abkühlkurve" viewBox="0 0 310 104" style="width:100%;max-width:480px;height:auto;display:block;margin:6px 0;background:#f7f9fa;border-radius:8px" xmlns="http://www.w3.org/2000/svg"><path d="M38 20V76H286 M38 48H286" fill="none" stroke="#cad6df" stroke-width="1"/>';
+        $svg.='<g font-size="9" fill="#536b79" font-family="system-ui"><text x="34" y="24" text-anchor="end">'.number_format($high,0,',','.').'°</text><text x="34" y="79" text-anchor="end">'.number_format($low,0,',','.').'°</text>';
+        foreach ([0,2,4,6,8] as $h) $svg.='<text x="'.(38+$h*31).'" y="91" text-anchor="middle">'.$h.'h</text>';
+        $svg.='</g>';
+        foreach ($paths as $path) if (count($path)>1) $svg.='<polyline points="'.implode(' ',$path).'" fill="none" stroke="#c56b25" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>';
+        return $svg.$dots.'</svg>';
+    }
+
     public static function render(array $s): string
     {
         $esc=static fn($v)=>htmlspecialchars((string)$v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
@@ -257,7 +287,7 @@ final class IPSAHHafnertecAFD
             foreach (array_slice($archive['Episodes']??[],0,8) as $e) {
                 $html.='<details style="margin-top:10px"><summary><b>'.$esc($at($e['StartAt'])).'</b> · '.$esc($e['State']).' · Spitze '.$num($e['PeakC']).' °C · Dauer '.$num(isset($e['DurationSeconds'])?$e['DurationSeconds']/60:null,0).' min</summary>';
                 if (!empty($e['Cooldown'])) {
-                    $html.='<p>Abkühlverlauf nach beobachtetem Ende: ';
+                    $html.='<p>Abkühlverlauf nach beobachtetem Ende:</p>'.self::cooldownChart($e['Cooldown']).'<p>';
                     foreach ($e['Cooldown'] as $p) $html.=$esc('+'.$p['Hours'].'h: '.$num($p['TemperatureC']).' °C').' · ';
                     $html.='</p>';
                 }

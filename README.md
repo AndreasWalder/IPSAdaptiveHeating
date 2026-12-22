@@ -258,7 +258,7 @@ Snapshot #18485 anhand der vollständigen Objekt-ID-Liste korrigiert; automatisc
   Beobachtung unbekannte statt Null-Werte. Live beobachtete Starts bleiben
   getrennt von Archivstarts, nicht addiert. Maximal 24 jüngste Ereignisse
   mit Details, Zählung über alle beobachteten Episoden.
-- Feuerraum nach belegtem Abbrandende sowie vier zugeordnete Räume bei
+- Grafische Feuerraum-Abkühlkurve nach belegtem Abbrandende sowie vier zugeordnete Räume bei
   Start und +1/2/4/6/8 h; kein Fortschreiben über Lücken oder einen
   weiteren beobachteten Heizstart. Raum/Station-Kontext stammt aus dem
   vorhandenen Sieben-Tage-Archiv. Fernwärme Gesamtstation jeweils sechs
