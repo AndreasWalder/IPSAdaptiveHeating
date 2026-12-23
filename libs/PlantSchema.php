@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/PlantInventory.php';
 
 /**
  * Read-only live diagram for the confirmed ECL P330.15 / UVR610 layout.
@@ -205,7 +206,7 @@ final class IPSAHPlantSchema
             $active=$on($key);
             $tokens[$key]=($v($key)===null?'unknown':($active?'running':'stopped')).' '.$direction;
             $tokens[$key.'_label']=$v($key)===null?($signals[$key]['State']==='Stale'?'Meldung alt':'Unbekannt'):($active?'EIN-Meldung':'AUS-Meldung');
-            if (($signals[$key]['Kind']??'')==='Modbus'&&$v($key)!==null) $tokens[$key.'_label']=$active?'Ausgang EIN':'Ausgang AUS';
+            if (in_array($signals[$key]['Kind']??'',['Modbus','DanfossReport'],true)&&$v($key)!==null) $tokens[$key.'_label']=$active?'Ausgang EIN':'Ausgang AUS';
         }
         foreach (['v3','v4'] as $key) $tokens[$key]=$v($key)===null?'unknown':($on($key)?'open':'off-valve');
         $tokens['pri_flow']=$v('primary_flow')!==null&&$v('primary_flow')>0?'measured':'';
@@ -228,7 +229,7 @@ final class IPSAHPlantSchema
         $tokens['controls']='';
         return ['At'=>date(DATE_ATOM,$now),'ValidSignals'=>$available,'TotalSignals'=>count($specs),'Signals'=>$signals,
             'Animation'=>array_intersect_key($tokens,array_flip(array_merge(self::PUMPS,['pri_flow','sec_flow','fbh_flow','ww_flow','circ_flow','bal_flow','east_flow','west_flow','roof_flow','solar_common']))),
-            'Tokens'=>$tokens,'AnimationMode'=>$animationMode,'SeparateStores'=>true,'WriteEnabled'=>false,'RotationMeasured'=>false,'ReadIntervalSeconds'=>$interval];
+            'Tokens'=>$tokens,'InstallationEvidence'=>IPSAHPlantInventory::evidence(),'InstallationLive'=>IPSAHPlantInventory::live($signals),'AnimationMode'=>$animationMode,'SeparateStores'=>true,'WriteEnabled'=>false,'RotationMeasured'=>false,'ReadIntervalSeconds'=>$interval];
     }
 
     public static function render(array $state): string
@@ -238,6 +239,7 @@ final class IPSAHPlantSchema
         $tokens=[];
         foreach ($state['Tokens'] as $key=>$value) $tokens['{{'.$key.'}}']=htmlspecialchars((string)$value,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
         $html=strtr($template,$tokens);
+        $html=str_replace('<div class="ha-legend">',IPSAHPlantInventory::render($state['InstallationEvidence']??[], $state['InstallationLive']??[]).'<div class="ha-legend">',$html);
         if (($state['AnimationMode']??'SVG')==='SVG') {
             $html=preg_replace_callback('/<g data-class="([a-z0-9_]+)" class="(measured|expected)">(.*?)<path([^>]*class="pulse"[^>]*)\/>/s',static function($m) {
                 $duration=$m[2]==='measured'?'0.85s':'1.4s';
@@ -278,6 +280,7 @@ final class IPSAHPlantSchema
         }
         return ['At'=>$state['At'],'State'=>'LiveSnapshot','SeparateStores'=>true,'ValidSignals'=>$state['ValidSignals'],
             'TotalSignals'=>$state['TotalSignals'],'Signals'=>$signals,'Animation'=>$state['Animation'],
+            'InstallationLive'=>$state['InstallationLive']??[],
             'Detail'=>'Separat datierte Live-Momentaufnahme; keine Archivkorrelation und kein physischer Laufsensor.',
             'WriteEnabled'=>false];
     }

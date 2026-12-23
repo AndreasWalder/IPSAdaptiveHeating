@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.30 · Hafnertec-Archiv, Abbrand- und Abkühlhistorie, Wärmeverbund, Danfoss M2/P5-Vergleich. Nur Analyse."
+      "caption": "V0.31 · Dokumentierter Nopro-Umbau, Hydraulik, STB-Referenz, Speicherdiagnose und Hafnertec-Archiv. Nur Analyse."
     },
     {
       "type": "SelectObject",

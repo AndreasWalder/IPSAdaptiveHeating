@@ -1,6 +1,10 @@
-# IPSAdaptiveHeating 0.15
+# IPSAdaptiveHeating 0.31
 
 Lokale Heizungsanalyse für IP-Symcon ab 8.1. Die KNX-Grundregelung bleibt unverändert. Dieses Projekt liest Werte, erstellt Wochenplanentwürfe und diagnostische Empfehlungen, steuert aber keine Heizungsaktoren, Pumpen, Mischer oder Wärmeerzeuger an.
+
+## Anlagendokumentation
+
+[Technischer Bestand, Hydraulik, Messstellen und Foto-Erkenntnisse (v0.31)](docs/Anlagendokumentation.md) – inklusive bestätigtem Nopro-Umbau, STB-Aufschrift, S4, Wärmezähler, getrennten Speichern und offenen Zuordnungen.
 
 ## Installation
 
@@ -275,3 +279,14 @@ Snapshot #18485 anhand der vollständigen Objekt-ID-Liste korrigiert; automatisc
   sofern AutoAnalysis aktiv). Bestehende Download-/Größenbegrenzung gilt weiter.
 - Regression: `tests/afd_archive.php`, `tests/plant_diagnostics.php`,
   `tests/diagnostic_report.php` und alle vorhandenen Tests.
+
+
+## v0.31 – Dokumentierter Bestand, Nopro-Umbau und Temperaturreferenzen
+
+- Anlagenfotos und bestätigter Nopro→ECL-Umbau als getrenntes Anlageninventar; keine Übernahme historischer Verdrahtung.
+- ECL-Funktionsschema mit S4 nach FBH-Pumpe, STB-Aufschrift 50 °C, SONOMETER 1100, M1/M2/P1/P5/P8 mit offenen Zuordnungen. Primär-/Sekundärkreis getrennt; keine Zuordnung unbekannter Speicherfühler.
+- S4 >= 50 °C im Archiv separat von ECL-Sollmaximum (Snapshot). Abdeckung, Dauer, Episoden, Spitze und längste Episode; keine Auslöseerkennung, keine Sicherheitsfunktion in Software.
+- Frische zeitlich vergleichbare Primärspreizung und UVR-Schichtdifferenzen, Durchflussvergleich zum Zähler-Typenschild; keine Berechnung einer FBH-Wärmeleistung.
+- Solar-/Warmwasser-Archiv: bestehende identitätsgeprüfte Quellen, pro Ebene Mittel/Min/Max/Abdeckung, gepaarte Stundenmittel, beobachtete Temperaturänderungen und Nacht-Trends. Datenlücken und unbekannte Volumina bleiben unbekannt. Keine kausale Zuordnung von Lade-/Verlustleistung.
+- Gesamtanalyse und Dashboard erweitert; bestehende IDs, v0.30 AFD-Analyse und Lernsignaturen unverändert. Kein Anlagen-/KNX-/Modbus-Schreiben, kein Archiv-Setup.
+- [Online-Anlagendokumentation](docs/Anlagendokumentation.md). Tests: `php tests/plant_inventory.php` und bisherige Regressionen.
