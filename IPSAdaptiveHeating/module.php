@@ -245,17 +245,22 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             }
             $source=IPSAHHafnertecAFD::source($this->ReadPropertyInteger('AFDSnapshotID'),$this->ReadPropertyInteger('RootID'));
             $read=IPSAHHafnertecAFD::read($source,$now);
-            $rooms=[];$profiles=[];
-            try { [$profiles]=$this->config();$rooms=IPSAHHafnertecAFD::rooms($profiles,$now); } catch(Throwable $ignored) {}
+            $rooms=[];$profiles=[];$relations=[];
+            try { [$profiles]=$this->config();$relations=IPSAHHeatContext::relations($this->heatTopology());$rooms=IPSAHHafnertecAFD::rooms($profiles,$now,$relations); } catch(Throwable $ignored) {}
             $history=json_decode($this->ReadAttributeString('AFDHistory'),true)?:[];
             $updated=IPSAHHafnertecAFD::advance($history,$read,$rooms,$now);
             if ($history!==$updated) $this->WriteAttributeString('AFDHistory',$this->json($updated));
-            $status=IPSAHHafnertecAFD::summary($read,$updated,$rooms,$now);
+            $status=IPSAHHafnertecAFD::summary($read,$updated,$rooms,$now,$relations);
             $status=$this->attachAFDArchive($status,$profiles);
             $this->SetValue('AFDStatus',IPSAHDiagnosticReport::bounded($this->json($status),'AFD Status'));
         } catch(Throwable $e) {
             $this->SetValue('AFDStatus',$this->json(['Schema'=>1,'At'=>time(),'Valid'=>false,'Quality'=>'unavailable','Detail'=>$e->getMessage(),'WriteEnabled'=>false]));
         } finally { IPS_SemaphoreLeave($lock); }
+    }
+
+    private function heatTopology(): array
+    {
+        return IPSAHHeatContext::topology($this->ReadPropertyString('HeatTopology'),(bool)IPSAHPlantContext::installation($this->ReadPropertyInteger('RootID')));
     }
 
     private function afdArchiveContext(): string
@@ -267,7 +272,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         unset($status['ArchiveHistory']);
         if (!$this->ReadPropertyBoolean('AFDEnabled')||empty($status['SourceID'])||empty($status['SourceIDs'])) return $status;
         $saved=json_decode($this->ReadAttributeString('AFDArchiveCache'),true)?:[];
-        if (($saved['Signature']??null)===IPSAHAFDArchive::signature($status,$profiles,$this->afdArchiveContext())) $status['ArchiveHistory']=$saved['Report'];
+        if (($saved['Signature']??null)===IPSAHAFDArchive::signature($status,$profiles,$this->afdArchiveContext(),IPSAHHeatContext::relations($this->heatTopology()))) $status['ArchiveHistory']=$saved['Report'];
         return $status;
     }
 
@@ -332,12 +337,24 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             $state['ControlStudy']=IPSAHControlStudy::live($this->plantSignals($now),$state['Signals']);
             $state['HafnertecAFD']=$this->afdStatus($now);
             try { [$schemaProfiles]=$this->config();$state['HafnertecAFD']=$this->attachAFDArchive($state['HafnertecAFD'],$schemaProfiles); } catch(Throwable $ignored) {}
+            $geometryHTML='';
+            try {
+                $topology=$this->heatTopology();
+                if (!empty($topology['RoomAreas'])) {
+                    // Render timestamped analysis rather than presenting stored area summaries as live measurements.
+                    $old=IPSAHDiagnosticReport::decodeStored($this->GetValue('Analysis'));
+                    if (($old['HeatContext']['Topology']??null)===$topology) {
+                        $state['HeatContext']=['At'=>$old['At'],'Geometry'=>$old['HeatContext']['Geometry']??[],'StoveRelations'=>IPSAHHeatContext::relations($topology)];
+                        $geometryHTML='<p style="font-size:12px">Flächenauswertung: '.htmlspecialchars($old['At'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8').'</p>'.IPSAHHeatContext::renderGeometry($state['HeatContext']['Geometry'],$old['HeatContext']['Archive']['AreaWeightedArchive']??[]);
+                    }
+                }
+            } catch(Throwable $ignored) {}
             $html=IPSAHPlantSchema::render($state);
-            $html=str_replace('<div class="ha-panels">',IPSAHControlStudy::render($state['ControlStudy']).IPSAHHafnertecAFD::render($state['HafnertecAFD']).'<div class="ha-panels">',$html);
+            $html=str_replace('<div class="ha-panels">',IPSAHControlStudy::render($state['ControlStudy']).IPSAHHafnertecAFD::render($state['HafnertecAFD']).$geometryHTML.'<div class="ha-panels">',$html);
             // Only own presentation and diagnostics variables are written.
             $this->SetValue('PlantSchema',IPSAHDiagnosticReport::bounded($html,'Anlagenschema'));
             unset($state['Tokens']);
-            $this->SetValue('PlantSchemaData',$this->json($state));
+            $this->SetValue('PlantSchemaData',IPSAHDiagnosticReport::bounded($this->json($state),'Anlagenschema Messquellen'));
         } catch(Throwable $e) {
             // Replace previous animated values even after errors, never retain a fake active display.
             $this->SetValue('PlantSchema','<div style="font-family:system-ui;padding:16px">'.htmlspecialchars($e->getMessage(),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8').'</div>');
@@ -792,7 +809,9 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             unset($row);
             // User-confirmed topology for this known plant, or a separately configured override.
             // No changes to room profiles, stored signatures, heating commands or model training.
-            $topology=IPSAHHeatContext::topology($this->ReadPropertyString('HeatTopology'),(bool)$plant);
+            $topology=$this->heatTopology();
+            $relations=IPSAHHeatContext::relations($topology);
+            $geometry=IPSAHHeatContext::geometry($topology,$rows);
             $heatSignature=IPSAHHeatContext::signature($topology,$rows);
             $heatLive=IPSAHHeatContext::live($topology,$rows);
             $afd=$this->attachAFDArchive($this->afdStatus(time()),$profiles);
@@ -805,8 +824,9 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             foreach ($rows as &$row) {
                 $room=$row['Room'];$row['HeatContext']=$heatLive[$room];
                 $row['HeatContext']['Archive']=$heatArchive['RoomOverheating'][$room]??[];
-                if (in_array($room,IPSAHHafnertecAFD::ROOMS,true)&&in_array($room,IPSAHHeatContext::affectedRooms($topology),true)) {
-                    $row['HeatContext']['AFD']=['Valid'=>$afd['Valid']??false,'Phase'=>!empty($afd['Valid'])?($afd['Measurements']['burnOffPhase']??null):null,'RoomDelta'=>!empty($afd['Valid'])?($afd['History']['Active']['RoomDelta'][$room]??null):null,'Relation'=>$room==='EG Wintergarten'?'indirect':'direct','AttributionConfirmed'=>false];
+                $row['HeatContext']['Geometry']=$geometry['RoomAreas'][$room]??null;
+                if (isset($relations[$room])) {
+                    $row['HeatContext']['AFD']=['Valid'=>$afd['Valid']??false,'Phase'=>!empty($afd['Valid'])?($afd['Measurements']['burnOffPhase']??null):null,'RoomDelta'=>!empty($afd['Valid'])?($afd['History']['Active']['RoomDelta'][$room]??null):null,'Relation'=>$relations[$room],'AttributionConfirmed'=>false];
                 }
                 if ($row['HeatContext']['LiveState']==='WarmWithoutDemandKnownHeatContext'||!empty($row['HeatContext']['Archive']['PersistentIndication'])) {
                     $row['HeatContext']['Recommendation']='Fremdwärme bzw. Wärmeübertragung und Ventil-/Messzustand prüfen; keine automatische Absenkung aufgrund dieser Beobachtung.';
@@ -816,7 +836,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             $report=['At'=>$now->format(DATE_ATOM),'ArchiveAt'=>$archiveAt,'Start'=>$start,'End'=>$end,'Central'=>$central,'Rooms'=>$rows,'LiveScheduleAudit'=>$liveSchedules['Audit'],'LiveScheduleWarnings'=>$liveSchedules['Warnings'],'AutomaticWeeklyDraft'=>$weekly,'ArchiveChecklist'=>IPSAHAdvancedAnalysis::archiveChecklist($rows,$central),'WriteEnabled'=>false];
             $report['HafnertecAFD']=$afd;
             $counter=[];
-            $report['HeatContext']=['Topology'=>$topology,'Signature'=>$heatSignature,'ArchiveAt'=>$heatArchive?($history?$archiveAt:($previous['HeatContext']['ArchiveAt']??null)):null,'Archive'=>$heatArchive,'WriteEnabled'=>false];
+            $report['HeatContext']=['Topology'=>$topology,'Signature'=>$heatSignature,'ArchiveAt'=>$heatArchive?($history?$archiveAt:($previous['HeatContext']['ArchiveAt']??null)):null,'Archive'=>$heatArchive,'Geometry'=>$geometry,'StoveRelations'=>$relations,'WriteEnabled'=>false];
             if ($history) {
                 $signature=hash('sha256',$this->json(['Root'=>$this->ReadPropertyInteger('RootID'),'LearningStart'=>$learningStart,
                     'RoomIDs'=>array_map(static fn($v)=>array_intersect_key($v,array_fill_keys(['Room','SensorID','DemandID','TargetID'],true)),$rows),
@@ -1038,20 +1058,20 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                     static fn(int $archive,int $id)=>IPSAdaptiveHeatingData::history($archive,$id,$afdStart,$end,$learningStart));
                 $roomSegments=[];
                 if ($histories) foreach ($rows as $room) {
-                    if (!in_array($room['Room'],IPSAHHafnertecAFD::ROOMS,true)||!in_array($room['Room'],IPSAHHeatContext::affectedRooms($topology),true)) continue;
+                    if (!isset($relations[$room['Room']])) continue;
                     $h=$get((int)$room['SensorID']);
                     if ($h['QueryComplete']) $roomSegments[$room['Room']]=IPSAHPlantDiagnostics::intervals($h['Rows'],$start,$end,0,45);
                 }
                 $outdoorHistory=$histories?$get((int)$central['OutdoorID']['ID']):['QueryComplete'=>false,'Rows'=>[]];
                 $outdoorSegments=IPSAHPlantDiagnostics::intervals($outdoorHistory['QueryComplete']?$outdoorHistory['Rows']:[],$start,$end,-60,60);
                 $afdArchive=IPSAHAFDArchive::analyze($histories,$afdStart,$end,(int)($afd['Meta']['pollIntervalSeconds']??0),
-                    $now->getTimezone(),$roomSegments,$counter,$outdoorSegments);
+                    $now->getTimezone(),$roomSegments,$counter,$outdoorSegments,$relations);
                 foreach ($sources as $key=>&$log) if (!empty($log['Required'])) $log['HistoryReadState']=isset($histories[$key])?'CompleteQuery':($log['State']==='Enabled'?'NotReadOrIncomplete':'Unavailable');
                 unset($log);
                 $afdArchive['ArchiveLogging']=$sources;
                 $afdArchive['ArchiveAt']=$archiveAt;$afdArchive['RoomEnergyContextStart']=$start;
                 if (!$protocolOK) $afdArchive['ProtocolReview']='Unbekannte AFD-Firmware/Schema; bitte Statuscodierung prüfen.';
-                $signature=IPSAHAFDArchive::signature($afd,$profiles,$this->afdArchiveContext());
+                $signature=IPSAHAFDArchive::signature($afd,$profiles,$this->afdArchiveContext(),$relations);
                 $afdArchive['SourceSignature']=$signature;
                 $report['HafnertecAFD']['ArchiveHistory']=$afdArchive;
                 $this->WriteAttributeString('AFDArchiveCache',IPSAHDiagnosticReport::bounded(IPSAHDiagnosticReport::encode(['Signature'=>$signature,'Report'=>$afdArchive]),'AFD Archivübersicht'));
@@ -1321,7 +1341,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         }
         $html.=IPSAHHafnertecAFD::render($r['HafnertecAFD']??[]);
         $heat=$r['HeatContext']??[];$ha=$heat['Archive']??[];
-        if (!empty($heat['Topology']['Stoves'])||!empty($heat['Topology']['OpenConnections'])) {
+        if (!empty($heat['Topology']['Stoves'])||!empty($heat['Topology']['OpenConnections'])||!empty($heat['Topology']['ConditionalConnections'])||!empty($heat['Topology']['RoomAreas'])) {
             $html.='<h3>Kachelofen &amp; Wärmeverbund</h3><p>Archivstand: '.$esc($heat['ArchiveAt']??'Noch keine Archivanalyse').'</p>';
             foreach ($heat['Topology']['Stoves']??[] as $stove) $html.='<p><b>'.$esc($stove['Name']).'</b>: '.$esc(implode(', ',$stove['Rooms'])).'</p>';
             foreach ($ha['StoveCandidates']??[] as $stove) {
@@ -1333,6 +1353,10 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 $html.='<p style="font-size:12px">'.$esc($stove['Limitation']).'</p>';
             }
             foreach ($ha['OpenConnectionAnalysis']??[] as $link) $html.='<p>Offen: '.$esc($link['From'].' ↔ '.$link['To']).' · mittleres Temperaturgefälle '.$n($link['MeanFromMinusToK'],'K').' · gleichzeitig wärmer werdend '.$esc($link['CoWarmingHours']??'–').' Stunden. Keine gemessene Wärmeübertragung.</p>';
+            foreach ($heat['Topology']['ConditionalConnections']??[] as $link) $html.='<p>Tür: '.$esc($link['From'].' ↔ '.$link['To']).' · Zustand unbekannt, keine bestätigte Wärmeübertragung.</p>';
+            foreach ($ha['ConditionalConnectionAnalysis']??[] as $link) $html.='<p>Türvergleich: '.$esc($link['From'].' ↔ '.$link['To']).' · mittleres Temperaturgefälle '.$n($link['MeanFromMinusToK'],'K').' · '.$esc($link['PairedHours']).' gepaarte Stunden.</p>';
+            $html.=IPSAHHeatContext::renderGeometry($heat['Geometry']??[],$ha['AreaWeightedArchive']??[]);
+
         }
         $comfort=$r['RoomComfortSummary']??[];
         $control=$r['CentralControlSummary']??[];
@@ -1380,6 +1404,12 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 $html.='</div>';
             }
             $heatRoom=$row['HeatContext']??[];
+            if (isset($heatRoom['Geometry'])) {
+                $g=$heatRoom['Geometry'];
+                $html.='<div>Planfläche: '.$n($g['AreaM2'],'m²').($g['AreaM2']===null?' · '.$n($g['GroupAreaM2'],'m²').($g['Confirmed']?' gemeinsame Fläche':' Zuordnung prüfen'):'').'</div>';
+            }
+            if (($heatRoom['StoveRelation']??'none')!=='none') $html.='<div>Kachelofen: '.$esc(['direct'=>'direkter Bereich','indirect'=>'offener Wärmeverbund','conditional'=>'Türverbindung – Zustand unbekannt','comparison'=>'Vergleichsraum (kein bestätigter offener Pfad)'][$heatRoom['StoveRelation']]??'').'</div>';
+
             if (!empty($heatRoom['SharedStoves'])) $html.='<div style="font-weight:bold;color:#b96b33">Kachelofen: '.$esc(implode(', ',$heatRoom['SharedStoves'])).'</div>';
             if (!empty($heatRoom['OpenNeighbours'])) $html.='<div>Offen verbunden: '.$esc(implode(', ',$heatRoom['OpenNeighbours'])).'</div>';
             if (isset($heatRoom['Archive']['AboveActualTargetHalfKZeroDemandHours'])) $html.='<div>Zu warm trotz 0 %: '.$esc($heatRoom['Archive']['AboveActualTargetHalfKZeroDemandHours']).' belegte Stunden (Ist-Reglersoll)</div>';

@@ -29,14 +29,14 @@ final class IPSAHAFDArchive
     }
 
     /** Source fingerprint declines to reuse an archive when a different snapshot or room mapping is selected. */
-    public static function signature(array $afd,array $profiles,string $context=''): string
+    public static function signature(array $afd,array $profiles,string $context='',?array $relations=null): string
     {
-        $rooms=[];
-        foreach ($profiles as $p) if (in_array($p['Room']??'',IPSAHHafnertecAFD::ROOMS,true))
+        $rooms=[];$relations=$relations??IPSAHHafnertecAFD::DEFAULT_RELATIONS;
+        foreach ($profiles as $p) if (isset($relations[$p['Room']??'']))
             $rooms[$p['Room']]=(int)($p['SensorID']??0);
         ksort($rooms);
-        return hash('sha256',serialize(['v32',$afd['SourceID']??0,$afd['ArchiveRecommendation']??[],$afd['SourceIDs']??[],
-            $afd['Meta']['version']??null,$afd['Meta']['pollIntervalSeconds']??null,$rooms,$context]));
+        return hash('sha256',serialize(['v33',$afd['SourceID']??0,$afd['ArchiveRecommendation']??[],$afd['SourceIDs']??[],
+            $afd['Meta']['version']??null,$afd['Meta']['pollIntervalSeconds']??null,$rooms,$relations,$context]));
     }
 
     /** Check existing archive states, do not enable anything. Prefer the successful scalar topic;
@@ -118,11 +118,12 @@ final class IPSAHAFDArchive
      * Validity and lastAttemptOk at the settled snapshot are mandatory. Sequence skips,
      * resets and excessive time gaps break the chain; never infer a complete cycle from a partial one.
      */
-    public static function analyze(array $data,int $start,int $end,int $poll,DateTimeZone $tz,array $roomSegments=[],array $counter=[],array $outdoor=[]): array
+    public static function analyze(array $data,int $start,int $end,int $poll,DateTimeZone $tz,array $roomSegments=[],array $counter=[],array $outdoor=[],?array $relations=null): array
     {
+        $relations=$relations??IPSAHHafnertecAFD::DEFAULT_RELATIONS;
         $base=['State'=>'Unavailable','Start'=>$start,'End'=>$end,'PollIntervalSeconds'=>$poll,'WriteEnabled'=>false,
             'ObservedStarts'=>null,'ObservedCompleted'=>null,'LastIgnition'=>null,'LastEnd'=>null,'LastEpisode'=>null,
-            'PartialObservationCount'=>null,'PartialObservations'=>[],'LatestActiveObservation'=>null,'AcceptedSamples'=>0,'RejectedSamples'=>0,'ContinuousSeconds'=>0,'CoveragePercent'=>0.0,
+            'PartialObservationCount'=>null,'PartialObservations'=>[],'PartialRoomResponse'=>[],'LatestActiveObservation'=>null,'AcceptedSamples'=>0,'RejectedSamples'=>0,'ContinuousSeconds'=>0,'CoveragePercent'=>0.0,
             'Day'=>null,'Week'=>null,'Month'=>null,'Daily'=>[],'Episodes'=>[],'ResponseSummary'=>[],'EpisodeDisplayLimit'=>self::MAX_EPISODES,
             'AttributionConfirmed'=>false,'SavingsConfirmed'=>false,
             'Detail'=>'Nur beobachtete, fortlaufende AFD-Sequenzen mit gültigem Status; Lücken werden nicht aufgefüllt. Teilbeobachtungen sind keine zusätzlichen Heizstarts und können zum gleichen Abbrand gehören.'];
@@ -216,6 +217,19 @@ final class IPSAHAFDArchive
             if($isLatest)$base['LatestActiveObservation']=['FirstObservedAt'=>$f['FirstObservedAt'],'LastObservedAt'=>$f['LastObservedAt'],'Phase'=>$latest['Phase'],'PeakC'=>$f['PeakC'],'StartConfirmed'=>$confirmed,'LiveConfirmed'=>false];
         }
         $base['PartialObservationCount']=count($partial);$base['PartialObservations']=array_slice(array_reverse($partial),0,self::MAX_EPISODES);
+        // Use the actually observed interval only; no invented ignition or extended response across gaps.
+        foreach (array_slice($base['PartialObservations'],0,12) as $f) {
+            $a=$f['FirstObservedAt'];$b=$f['LastObservedAt'];
+            if ($b-$a<300) continue;
+            $response=[];
+            foreach ($roomSegments as $name=>$seg) {
+                $firstTemp=self::at($seg,$a);$lastTemp=self::at($seg,$b);
+                if ($firstTemp===null||$lastTemp===null) continue;
+                $response[$name]=['Relation'=>$relations[$name]??'unclassified','FirstC'=>$firstTemp,'LastC'=>$lastTemp,
+                    'DeltaK'=>round($lastTemp-$firstTemp,2),'AttributionConfirmed'=>false];
+            }
+            if ($response) $base['PartialRoomResponse'][]=['FirstObservedAt'=>$a,'LastObservedAt'=>$b,'ObservedMinutes'=>round(($b-$a)/60,1),'Rooms'=>$response,'StartConfirmed'=>false];
+        }
         $base['State']=$continuous?'Observed':'InsufficientCoverage';$base['ObservedStarts']=$continuous?count($episodes):null;
         $completed=array_values(array_filter($episodes,static fn($e)=>$e['State']==='Completed'));
         $base['ObservedCompleted']=$continuous?count($completed):null;$base['LastIgnition']=$episodes?end($episodes)['StartAt']:null;
@@ -259,7 +273,7 @@ final class IPSAHAFDArchive
                     $v=$ts<$next&&$ts<$end?self::at($seg,$ts):null;
                     $points[]=['Hours'=>$h,'TemperatureC'=>$v,'DeltaK'=>$v!==null&&$baseline!==null?round($v-$baseline,2):null];
                 }
-                $e['RoomResponse'][$name]=['Relation'=>$name==='EG Wintergarten'?'indirect':'direct','BaselineC'=>$baseline,'Points'=>$points,'AttributionConfirmed'=>false];
+                $e['RoomResponse'][$name]=['Relation'=>$relations[$name]??'unclassified','BaselineC'=>$baseline,'Points'=>$points,'AttributionConfirmed'=>false];
             }
             $e['Cooldown']=[];
             if ($e['EndAt']!==null) foreach (self::OFFSETS as $h) {
@@ -286,7 +300,7 @@ final class IPSAHAFDArchive
                     if ($p['Hours']===$h&&$p['DeltaK']!==null) $values[]=$p['DeltaK'];
                 $points[]=['Hours'=>$h,'Episodes'=>count($values),'MeanDeltaK'=>$values?round(array_sum($values)/count($values),2):null];
             }
-            $aggregate[$name]=['Points'=>$points,'AttributionConfirmed'=>false];
+            $aggregate[$name]=['Relation'=>$relations[$name]??'unclassified','Points'=>$points,'AttributionConfirmed'=>false];
         }
         $base['ResponseSummary']=['Rooms'=>$aggregate,'DetailedEpisodes'=>count($detail),'AttributionConfirmed'=>false,
             'Detail'=>'Nur belegte Temperaturpunkte aus bis zu 24 jüngsten rekonstruierten Episoden; keine Wetter-, Sonnen- oder FBH-Kausalbereinigung.'];

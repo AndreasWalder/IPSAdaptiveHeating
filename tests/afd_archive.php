@@ -53,22 +53,29 @@ for($i=0;$i<=13*60;$i++) {
     $seq[]=$i+1;$t[]=$i<360?30:($i<390?300:max(30,150-($i-390)));
 }
 $end=$start+count($states)*60;$d=$frames($states,$seq,$t,$start);
-$rooms=['EG Küche'=>[['A'=>$start,'B'=>$start+7*3600,'V'=>22.0],['A'=>$start+7*3600,'B'=>$end,'V'=>23.0]]];
+$rooms=['Room A'=>[['A'=>$start,'B'=>$start+7*3600,'V'=>22.0],['A'=>$start+7*3600,'B'=>$end,'V'=>23.0]]];
 $counter=IPSAHPlantDiagnostics::counter([$row($start,6*3600,100),$row($start+6*3600,6*3600,106),$row($start+12*3600,3600+60,109)],$start,$end);
 $x=IPSAHAFDArchive::analyze($d,$start,$end,60,$tz,$rooms,$counter,[['A'=>$start,'B'=>$end,'V'=>0.0]]);
 $e=$x['LastEpisode'];
 acCheck($x['ObservedStarts']===1&&$x['ObservedCompleted']===1&&$e['DurationSeconds']===1800,'one complete cycle');
-acCheck($e['RoomResponse']['EG Küche']['Points'][1]['DeltaK']===1.0,'room heat response one hour later');
-acCheck($x['ResponseSummary']['Rooms']['EG Küche']['Points'][1]['Episodes']===1&&$x['ResponseSummary']['Rooms']['EG Küche']['Points'][1]['MeanDeltaK']===1.0,'aggregate uses actual covered points only');
+acCheck($e['RoomResponse']['Room A']['Points'][1]['DeltaK']===1.0,'room heat response one hour later');
+acCheck($x['ResponseSummary']['Rooms']['Room A']['Points'][1]['Episodes']===1&&$x['ResponseSummary']['Rooms']['Room A']['Points'][1]['MeanDeltaK']===1.0,'aggregate uses actual covered points only');
 acCheck($e['Cooldown'][1]['TemperatureC']===90.0&&$e['Cooldown'][4]['TemperatureC']!==null&&$e['Cooldown'][5]['TemperatureC']===null,'cooldown measured points bounded by archive end');
 acCheck($e['FernwaermeComparison']['Before']['EnergyKWh']===6.0&&$e['FernwaermeComparison']['After']['EnergyKWh']===3.0&&!$e['FernwaermeComparison']['SavingsConfirmed'],'meter deltas are comparison, not savings proof');
-$source=['SourceID'=>18485,'SourceIDs'=>['fireRoomTemperature'=>18888],'ArchiveRecommendation'=>['fireRoomTemperature'=>41194,'burnOffStateRaw'=>17255,'snapshot_sequence'=>52170,'snapshot_valid'=>23532,'snapshot_lastAttemptOk'=>33808],'Meta'=>['version'=>'0.3.0','pollIntervalSeconds'=>60]];
-$log=static fn(int $id)=>['VariableID'=>$id,'State'=>$id===41194?'Disabled':'Enabled','ArchiveID'=>$id===41194?null:17597];
+$source=['SourceID'=>99001,'SourceIDs'=>['fireRoomTemperature'=>99002],'ArchiveRecommendation'=>['fireRoomTemperature'=>99003,'burnOffStateRaw'=>99004,'snapshot_sequence'=>99005,'snapshot_valid'=>99006,'snapshot_lastAttemptOk'=>99007],'Meta'=>['version'=>'0.3.0','pollIntervalSeconds'=>60]];
+$log=static fn(int $id)=>['VariableID'=>$id,'State'=>$id===99003?'Disabled':'Enabled','ArchiveID'=>$id===99003?null:99008];
 $src=IPSAHAFDArchive::sources($source,$log);
-acCheck($src['fireRoomTemperature']['VariableID']===18888&&$src['fireRoomTemperature']['RecommendedID']===41194&&$src['fireRoomTemperature']['Source']==='decoded_snapshot_fallback','logged fallback retains preferred source identity');
-$sig=IPSAHAFDArchive::signature($source,[['Room'=>'EG Küche','SensorID'=>123]]);
-acCheck($sig!==IPSAHAFDArchive::signature($source,[['Room'=>'EG Küche','SensorID'=>124]]),'changed room invalidates previous archive');
+acCheck($src['fireRoomTemperature']['VariableID']===99002&&$src['fireRoomTemperature']['RecommendedID']===99003&&$src['fireRoomTemperature']['Source']==='decoded_snapshot_fallback','logged fallback retains preferred source identity');
+$sig=IPSAHAFDArchive::signature($source,[['Room'=>'Room A','SensorID'=>123]],'', ['Room A'=>'direct']);
+acCheck($sig!==IPSAHAFDArchive::signature($source,[['Room'=>'Room A','SensorID'=>124]],'', ['Room A'=>'direct']),'changed room invalidates previous archive');
 $summary=['Valid'=>false,'ArchiveHistory'=>$x];
 $html=IPSAHHafnertecAFD::render($summary);
 acCheck(str_contains($html,'Abkühlverlauf')&&str_contains($html,'Feuerraum-Abkühlkurve')&&str_contains($html,'Dieser Monat')&&str_contains($html,'Keine aktuellen Daten'),'history remains separate when live AFD stale');
+// A mid-cycle fragment with usable room temperatures is separate from known starts.
+$partialStates=array_fill(0,12,11);$partialSeq=range(1,12);$partialTemps=array_fill(0,12,250);
+$partial=IPSAHAFDArchive::analyze($frames($partialStates,$partialSeq,$partialTemps,$start),$start,$start+720,60,$tz,
+    ['Room B'=>[['A'=>$start,'B'=>$start+300,'V'=>22.0],['A'=>$start+300,'B'=>$start+720,'V'=>22.5]],
+     'Room C'=>[['A'=>$start,'B'=>$start+720,'V'=>20.0]]],[],[],['Room B'=>'indirect','Room C'=>'conditional']);
+acCheck($partial['ObservedStarts']===0&&$partial['PartialObservationCount']===1&&count($partial['PartialRoomResponse'])===1,'partial observation is not added as a start');
+acCheck($partial['PartialRoomResponse'][0]['Rooms']['Room B']['DeltaK']===0.5&&$partial['PartialRoomResponse'][0]['Rooms']['Room C']['Relation']==='conditional','fragment room comparison with propagated relation');
 echo "OK: sequence-based archive history, gaps/restarts, calendar counts, room impact, cooldown, counter context, logging fallback, read-only rendering\n";

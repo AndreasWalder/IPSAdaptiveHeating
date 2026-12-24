@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.32 · Sollwertübermittlung, Reglerwechsel, STB-Ereignisse, Speicher-Nachtkontext und AFD-Teilbeobachtungen. Nur Analyse."
+      "caption": "V0.33 · Gebäudegeometrie, Kachelofen und geschossübergreifender Wärmeverbund. Nur Analyse."
     },
     {
       "type": "SelectObject",
@@ -21,11 +21,11 @@
     },
     {
       "type": "ExpansionPanel",
-      "caption": "Kachelofen und offene Raumverbindungen (Analyse)",
+      "caption": "Kachelofen, Wärmeverbund und Raumflächen (Analyse)",
       "items": [
         {
           "type": "Label",
-          "caption": "Gemeinsamer Kachelofen EG Gang / Wohnzimmer / Küche; offene Verbindung Küche–Wintergarten. AFD-Phasen ergänzen die Raumbeobachtung; keine Steuerung."
+          "caption": "Konfiguriere gemeinsam beheizte Räume, offene Verbindungen, Türen mit unbekanntem Zustand und Vergleichsräume. Keine automatisch angenommene Gebäudegeometrie. Nur lesend."
         },
         {
           "type": "CheckBox",
@@ -35,7 +35,7 @@
         {
           "type": "SelectInstance",
           "name": "AFDSnapshotID",
-          "caption": "MQTT Server Gerät hafnertec/afd/snapshot (0 = bekannte Installation automatisch: #18485)"
+          "caption": "MQTT Server Gerät hafnertec/afd/snapshot (0 = eindeutige lokale Topic-Suche)"
         },
         {
           "type": "Label",
@@ -44,11 +44,11 @@
         {
           "type": "ValidationTextBox",
           "name": "HeatTopology",
-          "caption": "Eigene Wärmeverbund-Konfiguration (JSON; leer = bekannte Anlage automatisch, {} = keine Gruppen)"
+          "caption": "Eigene Wärmeverbund- und Planflächen-Konfiguration (JSON; leer oder {} = keine Gruppen; private Konfiguration einfügen)"
         },
         {
           "type": "Label",
-          "caption": "Format: {\"Stoves\":[{\"Name\":\"Kachelofen\",\"Rooms\":[\"Raum A\",\"Raum B\"]}],\"OpenConnections\":[{\"From\":\"Raum A\",\"To\":\"Raum C\"}]}. Keine zusätzlichen Aktoren oder Schreibbefehle."
+          "caption": "JSON: Stoves, OpenConnections, ConditionalConnections (Kind Door, State Unknown), ComparisonRooms, RoomAreas (Rooms, AreaM2, Confirmed, Note, optional ComponentAreasM2), UnassignedAreas (Name, AreaM2, Note). Private Planflächen einmal einfügen, übernehmen und Archivanalyse starten. Keine Aktorbefehle."
         }
       ]
     },

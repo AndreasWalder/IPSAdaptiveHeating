@@ -5,7 +5,7 @@ declare(strict_types=1);
 final class IPSAHHafnertecAFD
 {
     const TOPIC = 'hafnertec/afd/snapshot';
-    const ROOMS = ['EG Gang','EG Wohnzimmer','EG Küche','EG Wintergarten'];
+    const DEFAULT_RELATIONS = [];
     const MEASUREMENTS = [
         'fireRoomTemperature'=>[2,-50,1500], 'softwareRevision'=>[1,0,1000*1000],
         'hardwareRevision'=>[1,0,255], 'batteryPackVoltage'=>[2,0,50],
@@ -22,19 +22,20 @@ final class IPSAHHafnertecAFD
     public static function source(int $configured,int $root): int
     {
         if ($configured>0) return $configured;
-        if ($root!==22841) return 0;
-        // Verified object tree: hafnertec #10254 / afd #18760 / snapshot #18485.
-        // Discover the unique matching instance in the known topic category if rebuilt.
+        if ($root<=1) return 0;
+        // Discover only a unique instance with the exact MQTT snapshot topic and expected topic path.
+        // On ambiguity require explicit local selection. No installation-specific IDs.
         try {
-            if (IPS_ObjectExists(18760)&&IPS_GetName(18760)==='afd'&&IPS_GetParent(18760)===10254
-                &&IPS_ObjectExists(10254)&&IPS_GetName(10254)==='hafnertec') {
-                $id=self::child(18760,self::TOPIC);
-                if ($id&&IPS_InstanceExists($id)) return $id;
+            $matches=[];
+            foreach (IPS_GetInstanceList() as $id) {
+                if (IPS_GetName($id)!==self::TOPIC) continue;
+                $parent=IPS_GetParent($id);
+                if ($parent<=0||IPS_GetName($parent)!=='afd') continue;
+                $category=IPS_GetParent($parent);
+                if ($category>0&&IPS_GetName($category)==='hafnertec') $matches[]=$id;
             }
-        } catch(Throwable $ignored) {}
-        // Keep retry timer enabled even when the expected instance is temporarily absent.
-        // read() still requires an instance with the exact MQTT topic name.
-        return 18485;
+            return count($matches)===1?$matches[0]:0;
+        } catch(Throwable $ignored) { return 0; }
     }
     private static function child(int $parent,string $name): int
     {
@@ -119,16 +120,16 @@ final class IPSAHHafnertecAFD
     }
 
     /** Bound room data to the existing configured sensor IDs; no fresh value means no delta. */
-    public static function rooms(array $profiles,int $now): array
+    public static function rooms(array $profiles,int $now,?array $relations=null): array
     {
-        $out=[];
+        $out=[];$relations=$relations??self::DEFAULT_RELATIONS;
         foreach ($profiles as $p) {
             $name=$p['Room']??''; $id=(int)($p['SensorID']??0);
-            if (!in_array($name,self::ROOMS,true)||!$id||!IPS_VariableExists($id)) continue;
+            if (!isset($relations[$name])||!$id||!IPS_VariableExists($id)) continue;
             try {
                 $v=IPS_GetVariable($id);$u=(int)($v['VariableUpdated']??0);$t=GetValue($id);
                 if (!in_array($v['VariableType']??-1,[1,2],true)||!is_numeric($t)||!is_finite((float)$t)||$t<0||$t>45||$u<=$now-1800||$u>$now) continue;
-                $out[$name]=['Temperature'=>round((float)$t,2),'ID'=>$id,'Updated'=>$u,'Relation'=>$name==='EG Wintergarten'?'indirect':'direct'];
+                $out[$name]=['Temperature'=>round((float)$t,2),'ID'=>$id,'Updated'=>$u,'Relation'=>$relations[$name]];
             } catch(Throwable $ignored) {}
         }
         return $out;
@@ -170,7 +171,7 @@ final class IPSAHHafnertecAFD
             $a=$h['Active'];$a['PeakC']=max($a['PeakC'],$m['fireRoomTemperature']);$a['LastAt']=$at;
             foreach ($rooms as $name=>$r) {
                 $start=$a['RoomStart'][$name]??null;
-                if ($start&&$start['ID']===$r['ID']) $a['RoomDelta'][$name]=['DeltaK'=>round($r['Temperature']-$start['Temperature'],2),'Temperature'=>$r['Temperature'],'Relation'=>$r['Relation']];
+                if ($start&&$start['ID']===$r['ID']&&$start['Relation']===$r['Relation']) $a['RoomDelta'][$name]=['DeltaK'=>round($r['Temperature']-$start['Temperature'],2),'Temperature'=>$r['Temperature'],'Relation'=>$r['Relation']];
             }
             if (in_array($phase,$idle,true)) {
                 $a['EndedAt']=$at;$a['DurationSeconds']=$at-$a['StartAt'];$h['LastEnd']=$at;$h['LastEpisode']=$a;$h['Active']=null;
@@ -180,7 +181,7 @@ final class IPSAHHafnertecAFD
         }
         return $h;
     }
-    public static function summary(array $read,array $h,array $rooms,int $now): array
+    public static function summary(array $read,array $h,array $rooms,int $now,?array $relations=null): array
     {
         $today=strtotime('today',$now);
         $events=$h['Events']??[];
@@ -189,7 +190,9 @@ final class IPSAHHafnertecAFD
             'Active'=>$h['Active']??null,'LastEpisode'=>$h['LastEpisode']??null,'RecentEvents'=>array_slice($events,-20),
             'Detail'=>'Nur beobachtete, aufeinanderfolgende AFD-Phasenwechsel; kein exakt gemessener Zündzeitpunkt und keine lückenlose Historie vor Installation.'];
         $read['Rooms']=$rooms;
-        $read['RoomContext']=['Direct'=>array_slice(self::ROOMS,0,3),'Indirect'=>[self::ROOMS[3]],'AttributionConfirmed'=>false];
+        $relations=$relations??array_map(static fn($r)=>$r['Relation']??'unclassified',$rooms);
+        $read['RoomContext']=['Direct'=>array_keys($relations,'direct',true),'Indirect'=>array_keys($relations,'indirect',true),
+            'Conditional'=>array_keys($relations,'conditional',true),'Comparison'=>array_keys($relations,'comparison',true),'Relations'=>$relations,'AttributionConfirmed'=>false];
         $fallback=array_intersect_key($read['SourceIDs'],array_flip(['fireRoomTemperature','burnOffStateRaw','operationCycles','statusFlags','maxFireRoomTemperature','maxBoardTemperature']));
         $read['ArchiveRecommendation']=array_replace($fallback,$read['ArchiveSourceIDs']??[]);
         foreach (['valid','sequence','quality','lastAttemptOk'] as $key) {
@@ -252,11 +255,21 @@ final class IPSAHHafnertecAFD
         $html='<div class="ha-panel" style="margin:12px 0;background:#fff;border:1px solid #dce4eb;border-radius:13px;padding:16px;color:#172e3e;font-family:system-ui"><div style="display:flex;align-items:center;gap:12px"><span aria-hidden="true" style="font-size:30px">'.($valid&&in_array($m['burnOffPhase']??'',['ignition','burning','glow'],true)?'🔥':'○').'</span><div><h2 style="margin:0">Kachelofen · Hafnertec AFD</h2><small>'.$esc($valid?'AFD-Messung aktuell':'AFD nicht aktuell').' · nur lesend</small></div></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-top:12px">';
         foreach ($metrics as $label=>$value) $html.='<div style="padding:10px;border:1px solid #e1e9ee;border-radius:9px;background:#f7f9fa"><small>'.$esc($label).'</small><strong style="display:block;font-size:19px">'.$esc($value).'</strong></div>';
         $html.='</div><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">';
-        foreach (self::ROOMS as $room) {
+        $comparison=[];
+        foreach (($s['RoomContext']['Relations']??self::DEFAULT_RELATIONS) as $room=>$relation) {
+            if ($relation==='comparison') {$comparison[]=$room;continue;}
             $r=$s['Rooms'][$room]??null;$delta=$valid?($h['Active']['RoomDelta'][$room]['DeltaK']??null):null;
-            $html.='<div style="padding:8px 11px;background:#fff4e8;border-radius:8px"><b>'.$esc($room).'</b> · '.$esc($room===self::ROOMS[3]?'indirekt':'direkt').'<br>'.$esc($r?number_format($r['Temperature'],1,',','.').' °C':'Raumwert fehlt').($delta!==null?' · Δ '.$esc(number_format($delta,1,',','.')).' K':'').'</div>';
+            $html.='<div style="padding:8px 11px;background:#fff4e8;border-radius:8px"><b>'.$esc($room).'</b> · '.$esc(['direct'=>'direkt','indirect'=>'indirekt offen','conditional'=>'Türzustand unbekannt'][$relation]??$relation).'<br>'.$esc($r?number_format($r['Temperature'],1,',','.').' °C':'Raumwert fehlt').($delta!==null?' · Δ '.$esc(number_format($delta,1,',','.')).' K':'').'</div>';
         }
         $html.='</div>';
+        if ($comparison) {
+            $html.='<details><summary>Weitere Räume als Vergleich (kein bestätigter offener Pfad)</summary>';
+            foreach ($comparison as $room) {
+                $v=$s['Rooms'][$room]['Temperature']??null;
+                $html.='<div>'.$esc($room).' · '.$esc($v!==null?number_format($v,1,',','.').' °C':'Raumwert fehlt').'</div>';
+            }
+            $html.='</details>';
+        }
         $archive=$s['ArchiveHistory']??[];
         if ($archive) {
             $num=static fn($v,$digits=1)=>$v===null?'–':number_format((float)$v,$digits,',','.');
@@ -270,6 +283,11 @@ final class IPSAHHafnertecAFD
                 $html.='<details><summary>Teilbeobachtungen ohne gesicherten Start: '.$esc($archive['PartialObservationCount']).'</summary>';
                 foreach(array_slice($archive['PartialObservations']??[],0,12) as $f)
                     $html.='<div>'.$esc($at($f['FirstObservedAt'])).' – '.$esc($at($f['LastObservedAt'])).' · '.$esc(implode(', ',$f['Phases'])).' · Spitze '.$num($f['PeakC']).' °C</div>';
+                foreach ($archive['PartialRoomResponse']??[] as $f) {
+                    $html.='<div style="margin-top:8px"><b>'.$esc($at($f['FirstObservedAt'])).' · Raumänderung innerhalb beobachteter Teilphase</b>';
+                    foreach ($f['Rooms'] as $name=>$v) $html.='<div>'.$esc($name).' ('.$esc($v['Relation']).') · '.$num($v['DeltaK'],2).' K / '.$num($f['ObservedMinutes'],0).' min</div>';
+                    $html.='</div>';
+                }
                 $html.='<p>Keine zusätzlichen Heizstarts: mehrere Fragmente können zum selben Abbrand gehören.</p></details>';
             }
             if (!empty($archive['Daily'])) {
