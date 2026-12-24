@@ -280,7 +280,7 @@ final class IPSAHPlantSchema
         }
         return ['At'=>$state['At'],'State'=>'LiveSnapshot','SeparateStores'=>true,'ValidSignals'=>$state['ValidSignals'],
             'TotalSignals'=>$state['TotalSignals'],'Signals'=>$signals,'Animation'=>$state['Animation'],
-            'InstallationLive'=>$state['InstallationLive']??[],
+            'InstallationLive'=>$state['InstallationLive']??[],'ControlStudy'=>$state['ControlStudy']??[],
             'Detail'=>'Separat datierte Live-Momentaufnahme; keine Archivkorrelation und kein physischer Laufsensor.',
             'WriteEnabled'=>false];
     }

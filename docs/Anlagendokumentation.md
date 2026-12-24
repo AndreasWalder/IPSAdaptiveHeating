@@ -1,6 +1,6 @@
 # Heizungsanlage – technischer Bestand und Auswertung
 
-Stand: 23. Dezember 2026 · IPSAdaptiveHeating 0.31 (Build 32)
+Stand: 24. Dezember 2026 · IPSAdaptiveHeating 0.32 (Build 33)
 
 Diese Dokumentation erfasst den beobachteten Bestand der Beispielanlage (Fotos vom 23.12.2026, ECL-Tool/Leanheat-Daten, bestehende Symcon- und UVR-Zuordnung, Angaben des Eigentümers). Sie ist **kein Ausführungs-, Rohrleitungs- oder elektrischer Anschlussplan**. Ein Foto beweist das Vorhandensein eines Bauteils, aber nicht seine Verdrahtung, Laufrichtung oder Rückmeldung. Die Software bleibt ausschließlich lesend; keine Änderungen an Sicherheitsfunktionen, Stellgliedern oder bestehenden Archiven.
 
@@ -134,3 +134,31 @@ Die WebFront zeigt die getrennten Speicher, die drei vorhandenen UVR-Schichtmess
 - [Danfoss ECL Comfort 310, P330 Betriebsanleitung (P330.15, S. 28)](https://assets.danfoss.com/documents/latest/238551/AQ120086463710de-000601.pdf)
 - [Danfoss SONOMETER 1100, Datenblatt](https://assets.danfoss.com/documents/latest/75300/AI148886478504de-000801.pdf)
 - [Symcon Dokumentation für Agenten / SDK](https://www.symcon.de/de/llms.txt)
+
+## Version 0.32 – Regelkreisdiagnose, Ereignisse und AFD-Teilbeobachtungen (24.12.2026)
+
+Die Ergebnisse bleiben **rein lesend**. Ein Heizungsfachbetrieb muss insbesondere die STB-Funktion, Motorlaufzeiten und die Sollwertweitergabe des umgebauten Systems prüfen.
+
+### Führungsregelkreis
+Der ECL-Export vom 24.12. enthält 831 Parameterdatensätze (828 unterschiedliche PNUs). Gegenüber 21.12. gibt es keine Änderung schreibbarer Nicht-Uhrzeit-Parameter. Der neue lokale Vergleich `python tools/compare_ecl.py alt.ecl neu.ecl` unterscheidet veränderte Einstellungen, Uhrzeit, Read-only-Messwerte und strukturelle Unterschiede. Nur ausgewählte numerische Regelparameter zeigen Werte; keine Originaldateien oder Netzwerkdaten werden publiziert.
+
+| PNU | Export 24.12. | Rolle |
+|---|---:|---|
+| 11500 | 0 | Heizkreis sendet T-Soll |
+| 12500 | 1 | Warmwasser sendet T-Soll |
+| 15017 | 5 K | Bedarfserhöhung |
+| 15052 | 1 | Warmwasservorrang |
+| 11184 / 11185 / 11187 | 80 K / 30 s / 3 K | M2 Xp / Tn / Nz |
+| 11186 / 15186 | 120 s / 75 s | eingestellte Motorlaufzeiten, vor Ort unbestätigt |
+
+[Danfoss P330.15, Betriebsanleitung S. 28](https://assets.danfoss.com/documents/latest/238551/AQ120086463710de-000601.pdf#page=28) beschreibt die Sollweitergabe und eine Bedarfserhöhung von 3 K als Empfehlung für das Standardschema. Abweichungen sind Prüfhinweise, keine Änderungsvorschläge. Die exportierten Werte werden als datierter Vergleich angezeigt, **nie als aktuelle Werte ausgegeben**. Livewerte kommen nur aus vorhandenen, eindeutig passenden Modbus-Variablen mit bekannter Skalierung. Wenn eine PNU fehlt, erscheint „–“. Keine automatische Registeranlage, Konfiguration oder Archivaktivierung.
+
+### Neue Diagnosefelder
+- `Danfoss.ControlStudy`: S4- und S3-Soll gleichzeitig (max. 120 s Versatz), Live-/Exportparameter und Sollwertdifferenz.
+- `Danfoss.ExtendedAnalysis.TransitionStudy`: Zahl auf-/abwärts beobachteter Änderungen von S3, Sollwerten, M1/M2 und P1/P2/P5. S4-Änderungen in den Zeitfenstern −5/0/+2/+5 min, ausschließlich bei lückenloser S4-Abdeckung. Mehrere Wechsel können sich überlagern; Kausalität und tatsächliche Positionen sind nicht bestätigt.
+- `STBLabelExposure.Episodes`: bis zu 24 jüngste Ereignisse, Zeitpunkt, Spitze, belegte Dauer. S4 ab 50 °C ist ein Vergleich mit der Aufschrift, keine Auslöserückmeldung.
+- `StorageDiagnostics.NightContext`: Temperaturänderung pro gepaartem Stundenmittel (22–05 Uhr), Gruppen nach gemeinsam beobachtetem Solar-Durchfluss und P5-Ausgang, Zählerdifferenz der Gesamtstation. Stundenmittel mit mindestens 90 % Archivabdeckung; unbekannte Quellen getrennt. Keine Speicherenergie oder Wärmeflussursache ableitbar.
+- `HafnertecAFD.ArchiveHistory.PartialObservations`: Fragmente mit erster/letzter beobachteter Probe, Peak und beobachteten Phasen, wenn Beginn nicht durch den bisherigen Abbrandalgorithmus bestätigt ist. Nicht zu Heizstarts addieren. Mehrere Fragmente können einem Abbrand angehören. Keine erfundene Dauer oder Zündzeit.
+- Vorhandene Raumhistorie, Abkühlkurven und 6-h-Zählervergleich bleiben erhalten; kein Nachweis einer Fernwärmeeinsparung. Stattdessen werden belegte Vergleichsdaten mit Außen- und Archivkontext bereitgestellt.
+
+Das Live-Schema stellt die neuen Sollwerte und Parameter zusätzlich zum animierten Rohrnetz dar. Die vorhandene Animation bleibt abhängig von gültigen Pumpenmeldungen bzw. gemessenem gemeinsamen Durchfluss. Die Alexa-Brücke bleibt abwärtskompatibel.

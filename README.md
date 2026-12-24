@@ -1,10 +1,10 @@
-# IPSAdaptiveHeating 0.31
+# IPSAdaptiveHeating 0.32
 
 Lokale Heizungsanalyse für IP-Symcon ab 8.1. Die KNX-Grundregelung bleibt unverändert. Dieses Projekt liest Werte, erstellt Wochenplanentwürfe und diagnostische Empfehlungen, steuert aber keine Heizungsaktoren, Pumpen, Mischer oder Wärmeerzeuger an.
 
 ## Anlagendokumentation
 
-[Technischer Bestand, Hydraulik, Messstellen und Foto-Erkenntnisse (v0.31)](docs/Anlagendokumentation.md) – inklusive bestätigtem Nopro-Umbau, STB-Aufschrift, S4, Wärmezähler, getrennten Speichern und offenen Zuordnungen.
+[Technischer Bestand, Hydraulik, Messstellen und Foto-Erkenntnisse (v0.32)](docs/Anlagendokumentation.md) – inklusive bestätigtem Nopro-Umbau, STB-Aufschrift, S4, Wärmezähler, getrennten Speichern und offenen Zuordnungen.
 
 ## Installation
 
@@ -290,3 +290,9 @@ Snapshot #18485 anhand der vollständigen Objekt-ID-Liste korrigiert; automatisc
 - Solar-/Warmwasser-Archiv: bestehende identitätsgeprüfte Quellen, pro Ebene Mittel/Min/Max/Abdeckung, gepaarte Stundenmittel, beobachtete Temperaturänderungen und Nacht-Trends. Datenlücken und unbekannte Volumina bleiben unbekannt. Keine kausale Zuordnung von Lade-/Verlustleistung.
 - Gesamtanalyse und Dashboard erweitert; bestehende IDs, v0.30 AFD-Analyse und Lernsignaturen unverändert. Kein Anlagen-/KNX-/Modbus-Schreiben, kein Archiv-Setup.
 - [Online-Anlagendokumentation](docs/Anlagendokumentation.md). Tests: `php tests/plant_inventory.php` und bisherige Regressionen.
+
+## v0.32 – Regelkreisdiagnose und beobachtete Teilabbrände
+
+Build 33. Bestehende Instanzen aktualisieren (keine Neuinstallation), anschließend die 7-Tage-Analyse neu ausführen. Neue Diagnostik für Sollübermittlung PNU 11500/12500, Führungs-Soll, Reglereinstellungen und zeitlich gerichtete Signalwechsel. STB-Ereignisliste, Nacht-Speicher-Kontext mit Gesamtstation und AFD-Teilbeobachtungen. Das animierte Anlagenschema erhält einen eigenen Sollwertvergleich. Alle bisherigen Variablen und Idents bleiben unverändert.
+
+Der lokale ECL-Exportvergleich (`python tools/compare_ecl.py alt.ecl neu.ecl`) gibt keine Verbindungsdaten aus. Details: [Anlagendokumentation](docs/Anlagendokumentation.md). Bei fehlenden Archiv- oder Livewerten keine Ersatzwerte; keine Steuer- oder Sicherheitsfunktionen.

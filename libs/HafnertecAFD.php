@@ -246,7 +246,7 @@ final class IPSAHHafnertecAFD
         $fmt=static fn($key,$unit='',$digits=1)=>$valid&&isset($m[$key])?number_format((float)$m[$key],$digits,',','.').' '.$unit:'–';
         $at=static fn($ts)=>is_int($ts)&&$ts>0?date('d.m. H:i',$ts):'Noch nicht beobachtet';
         $phase=$valid?($m['burnOffState']??'Unbekannt'):'Keine aktuellen Daten';
-        $metrics=['Feuerraum'=>$fmt('fireRoomTemperature','°C'),'Abbrandstatus'=>$phase,'Letztes beobachtetes Einheizen'=>$at($h['LastIgnition']??null),
+        $metrics=['Feuerraum'=>$fmt('fireRoomTemperature','°C'),'Abbrandstatus'=>$phase,'Letztes beobachtetes Einheizen'=>$at(max((int)($h['LastIgnition']??0),(int)($s['ArchiveHistory']['LastIgnition']??0))),
             'Heute beobachtete Heizstarts'=>(string)($h['ObservedIgnitionsToday']??'–'),'Betriebszyklen'=>$fmt('operationCycles','',0),
             'Max. Feuerraum (AFD)'=>$fmt('maxFireRoomTemperature','°C'),'Max. Platine'=>$fmt('maxBoardTemperature','°C'),'Versorgung'=>$fmt('batteryPackVoltage','V',3)];
         $html='<div class="ha-panel" style="margin:12px 0;background:#fff;border:1px solid #dce4eb;border-radius:13px;padding:16px;color:#172e3e;font-family:system-ui"><div style="display:flex;align-items:center;gap:12px"><span aria-hidden="true" style="font-size:30px">'.($valid&&in_array($m['burnOffPhase']??'',['ignition','burning','glow'],true)?'🔥':'○').'</span><div><h2 style="margin:0">Kachelofen · Hafnertec AFD</h2><small>'.$esc($valid?'AFD-Messung aktuell':'AFD nicht aktuell').' · nur lesend</small></div></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-top:12px">';
@@ -266,6 +266,12 @@ final class IPSAHHafnertecAFD
                 $html.='<div style="padding:8px;background:#fff4e8;border-radius:8px"><small>'.$esc($label).'</small><strong style="display:block;font-size:21px">'.$esc($period['ObservedStarts']??'–').'</strong><small>Starts · '.$num($period['CoveragePercent']??null).'% belegt</small></div>';
             }
             $html.='</div><p>Letzter archivisch beobachteter Start: <b>'.$esc($at($archive['LastIgnition']??null)).'</b> · Ende: '.$esc($at($archive['LastEnd']??null)).'</p>';
+            if (isset($archive['PartialObservationCount'])) {
+                $html.='<details><summary>Teilbeobachtungen ohne gesicherten Start: '.$esc($archive['PartialObservationCount']).'</summary>';
+                foreach(array_slice($archive['PartialObservations']??[],0,12) as $f)
+                    $html.='<div>'.$esc($at($f['FirstObservedAt'])).' – '.$esc($at($f['LastObservedAt'])).' · '.$esc(implode(', ',$f['Phases'])).' · Spitze '.$num($f['PeakC']).' °C</div>';
+                $html.='<p>Keine zusätzlichen Heizstarts: mehrere Fragmente können zum selben Abbrand gehören.</p></details>';
+            }
             if (!empty($archive['Daily'])) {
                 $html.='<div style="display:flex;align-items:end;gap:4px;overflow-x:auto;min-height:80px" aria-label="Beobachtete Heizstarts der letzten Tage">';
                 $days=array_slice($archive['Daily'],-14);$max=max(1,...array_map(static fn($v)=>(int)($v['ObservedStarts']??0),$days));

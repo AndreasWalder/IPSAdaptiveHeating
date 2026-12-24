@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.31 · Dokumentierter Nopro-Umbau, Hydraulik, STB-Referenz, Speicherdiagnose und Hafnertec-Archiv. Nur Analyse."
+      "caption": "V0.32 · Sollwertübermittlung, Reglerwechsel, STB-Ereignisse, Speicher-Nachtkontext und AFD-Teilbeobachtungen. Nur Analyse."
     },
     {
       "type": "SelectObject",

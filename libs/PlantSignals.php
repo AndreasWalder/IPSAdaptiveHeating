@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/ControlStudy.php';
 
 /** Read-only identification and normalization of optional Danfoss registers. */
 final class IPSAHPlantSignals
@@ -8,7 +9,7 @@ final class IPSAHPlantSignals
     public const MODBUS='{CB197E50-273D-4535-8C91-BB35273E3CA5}';
     public static function specs(): array
     {
-        return [
+        $specs = [
             'M1Position'=>[3995,100,0,100,'M1 geschätzte Position (%) – keine Ventilrückmeldung'],
             'M2Position'=>[3996,100,0,100,'M2 geschätzte Position (%) – hydraulische Zuordnung offen'],
             'DHWMode'=>[4202,1,0,5,'Warmwasser Betriebsart (kein Ladenachweis)'],
@@ -21,6 +22,8 @@ final class IPSAHPlantSignals
             'Relay2'=>[4007,1,0,1,'Relais 2 – Reglerausgang P2, keine physische Rückmeldung'],
             'Relay5'=>[4010,1,0,1,'Relais 5 – Reglerausgang; P5 Ladepumpe laut P330.15, reale Verdrahtung nicht bestätigt']
         ];
+        foreach(IPSAHControlStudy::CONFIG as $key=>[$pnu,$label,$lo,$hi]) $specs[$key]=[$pnu,1,$lo,$hi,$label];
+        return $specs;
     }
 
     /** Candidates are API snapshots of existing Modbus Address instances only. Never creates or modifies them. */

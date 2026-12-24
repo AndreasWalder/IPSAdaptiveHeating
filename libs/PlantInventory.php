@@ -89,18 +89,21 @@ final class IPSAHPlantInventory
     /** Half-open valid archive intervals; absolute reference separate from ECL target limit. */
     public static function stbExposure(array $flow,int $start,int $end): array
     {
-        $covered=0;$seconds=0;$count=0;$longest=0;$run=0;$prev=null;$peak=null;
+        $covered=0;$seconds=0;$count=0;$longest=0;$run=0;$prev=null;$peak=null;$episodes=[];$active=null;
         foreach ($flow as $x) {
             $a=max($start,$x['A']);$b=min($end,$x['B']);$v=$x['V'];
             if ($a>=$b) continue;
             $d=$b-$a;$covered+=$d;
             if ($v>=self::STB_LABEL_C) {
-                if ($prev!==$a||$run===0) {$count++;$run=0;}
+                if ($prev!==$a||$run===0) {if($active!==null)$episodes[]=$active;$count++;$run=0;$active=['StartAt'=>$a,'EndAt'=>$b,'PeakC'=>$v,'PeakAt'=>$a];}
+                $active['EndAt']=$b;if($v>$active['PeakC']){$active['PeakC']=$v;$active['PeakAt']=$a;}
                 $run+=$d;$seconds+=$d;$longest=max($longest,$run);$peak=$peak===null?$v:max($peak,$v);
-            } else $run=0;
+            } else {$run=0;if($active!==null){$episodes[]=$active;$active=null;}}
             $prev=$b;
         }
-        return ['State'=>$covered?'Observed':'Unavailable','LabelC'=>self::STB_LABEL_C,'Comparison'=>'>=',
+        if($active!==null)$episodes[]=$active;
+        foreach($episodes as &$e){$e['DurationSeconds']=$e['EndAt']-$e['StartAt'];$e['BoundaryCensored']=$e['StartAt']===$start||$e['EndAt']===$end; $e['TripConfirmed']=false;}unset($e);
+        return ['State'=>$covered?'Observed':'Unavailable','Episodes'=>array_slice(array_reverse($episodes),0,24),'LabelC'=>self::STB_LABEL_C,'Comparison'=>'>=',
             'CoveredSeconds'=>$covered,'CoveragePercent'=>round(100*$covered/max(1,$end-$start),1),
             'SecondsAtOrAbove'=>$covered?$seconds:null,'EpisodeCount'=>$covered?$count:null,
             'LongestEpisodeSeconds'=>$covered?$longest:null,'PeakC'=>$peak,'TripConfirmed'=>false,

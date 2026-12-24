@@ -35,7 +35,7 @@ final class IPSAHAFDArchive
         foreach ($profiles as $p) if (in_array($p['Room']??'',IPSAHHafnertecAFD::ROOMS,true))
             $rooms[$p['Room']]=(int)($p['SensorID']??0);
         ksort($rooms);
-        return hash('sha256',serialize([$afd['SourceID']??0,$afd['ArchiveRecommendation']??[],$afd['SourceIDs']??[],
+        return hash('sha256',serialize(['v32',$afd['SourceID']??0,$afd['ArchiveRecommendation']??[],$afd['SourceIDs']??[],
             $afd['Meta']['version']??null,$afd['Meta']['pollIntervalSeconds']??null,$rooms,$context]));
     }
 
@@ -122,10 +122,10 @@ final class IPSAHAFDArchive
     {
         $base=['State'=>'Unavailable','Start'=>$start,'End'=>$end,'PollIntervalSeconds'=>$poll,'WriteEnabled'=>false,
             'ObservedStarts'=>null,'ObservedCompleted'=>null,'LastIgnition'=>null,'LastEnd'=>null,'LastEpisode'=>null,
-            'AcceptedSamples'=>0,'RejectedSamples'=>0,'ContinuousSeconds'=>0,'CoveragePercent'=>0.0,
+            'PartialObservationCount'=>null,'PartialObservations'=>[],'LatestActiveObservation'=>null,'AcceptedSamples'=>0,'RejectedSamples'=>0,'ContinuousSeconds'=>0,'CoveragePercent'=>0.0,
             'Day'=>null,'Week'=>null,'Month'=>null,'Daily'=>[],'Episodes'=>[],'ResponseSummary'=>[],'EpisodeDisplayLimit'=>self::MAX_EPISODES,
             'AttributionConfirmed'=>false,'SavingsConfirmed'=>false,
-            'Detail'=>'Nur beobachtete, fortlaufende AFD-Sequenzen mit gültigem Status; Lücken werden nicht aufgefüllt. Zählungen sind Mindestzahlen, kein lückenloser Betriebsnachweis.'];
+            'Detail'=>'Nur beobachtete, fortlaufende AFD-Sequenzen mit gültigem Status; Lücken werden nicht aufgefüllt. Teilbeobachtungen sind keine zusätzlichen Heizstarts und können zum gleichen Abbrand gehören.'];
         if ($end<=$start||$poll<60||$poll>3600||array_diff(self::REQUIRED,array_keys($data))) return $base+['MissingSeries'=>array_values(array_diff(self::REQUIRED,array_keys($data)))];
         $bins=[];
         foreach (self::NUMERIC as $key=>[$lo,$hi]) $bins[$key]=self::segments($data[$key],$start,$end,$lo,$hi);
@@ -188,6 +188,34 @@ final class IPSAHAFDArchive
             $last=$s;
         }
         if ($active!==null) $episodes[]=$active;
+        // A chain may start while the stove is running or stop before ignition is confirmed.
+        // Keep these fragments separately: neither an ignition count nor a complete duration.
+        $fragments=[];$fragment=null;$activePhases=['ignition','burning','closing','glow'];
+        foreach ($samples as $s) {
+            if ($fragment!==null&&($fragment['Chain']!==$s['Chain']||in_array($s['Phase'],$idle,true))) {
+                $fragments[]=$fragment;$fragment=null;
+            }
+            if ($fragment===null&&in_array($s['Phase'],$activePhases,true))
+                $fragment=['FirstObservedAt'=>$s['At'],'LastObservedAt'=>$s['At'],'Chain'=>$s['Chain'],'PeakC'=>$s['Temperature'],'Phases'=>[],'StartConfirmed'=>false,'EndConfirmed'=>false];
+            if($fragment!==null) {
+                $fragment['LastObservedAt']=$s['At'];$fragment['PeakC']=max($fragment['PeakC'],$s['Temperature']);
+                $fragment['Phases'][$s['Phase']]=true;
+            }
+        }
+        if($fragment!==null)$fragments[]=$fragment;
+        $partial=[];$latest=end($samples);$episodeIndex=0;
+        foreach($fragments as $f){
+            $confirmed=false;
+            while(isset($episodes[$episodeIndex])&&$episodes[$episodeIndex]['LastAt']<$f['FirstObservedAt'])$episodeIndex++;
+            for($ei=$episodeIndex;isset($episodes[$ei])&&$episodes[$ei]['StartAt']<=$f['LastObservedAt'];$ei++){
+                $e=$episodes[$ei];if($e['Chain']===$f['Chain']&&$e['LastAt']>=$f['FirstObservedAt']){$confirmed=true;break;}
+            }
+            $f['Phases']=array_keys($f['Phases']);$isLatest=$f['LastObservedAt']===$latest['At']&&in_array($latest['Phase'],$activePhases,true);
+            unset($f['Chain']);
+            if(!$confirmed)$partial[]=$f;
+            if($isLatest)$base['LatestActiveObservation']=['FirstObservedAt'=>$f['FirstObservedAt'],'LastObservedAt'=>$f['LastObservedAt'],'Phase'=>$latest['Phase'],'PeakC'=>$f['PeakC'],'StartConfirmed'=>$confirmed,'LiveConfirmed'=>false];
+        }
+        $base['PartialObservationCount']=count($partial);$base['PartialObservations']=array_slice(array_reverse($partial),0,self::MAX_EPISODES);
         $base['State']=$continuous?'Observed':'InsufficientCoverage';$base['ObservedStarts']=$continuous?count($episodes):null;
         $completed=array_values(array_filter($episodes,static fn($e)=>$e['State']==='Completed'));
         $base['ObservedCompleted']=$continuous?count($completed):null;$base['LastIgnition']=$episodes?end($episodes)['StartAt']:null;
