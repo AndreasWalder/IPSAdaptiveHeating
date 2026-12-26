@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.36 · Interaktive Anlagenvisu, lokale Dokumentation und Live-Hydraulik. Nur Analyse."
+      "caption": "V0.37 · Anlagenvisu: JSON-Transport korrigiert, Zirkulationszeiten direkt am Pumpensymbol. Nur Analyse."
     },
     {
       "type": "SelectObject",

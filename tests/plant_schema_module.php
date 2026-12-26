@@ -8,7 +8,11 @@ class IPSModuleStrict
     public array $properties=[],$values=[],$timers=[],$presentations=[],$writes=[],$attributes=[],$portalMessages=[];
     public int $visualizationType=0;
     public function SetVisualizationType(int $type): bool {$this->visualizationType=$type;return true;}
-    public function UpdateVisualizationValue($value): bool {$this->portalMessages[]=$value;return true;}
+    public function UpdateVisualizationValue($value): bool {
+        // Reproduce the native bridge: mixed does not imply nested PHP arrays are accepted.
+        if(!is_string($value))throw new RuntimeException('Cannot auto-convert value for parameter Value (Type is not supported)');
+        $this->portalMessages[]=json_decode($value,true,512,JSON_THROW_ON_ERROR);return true;
+    }
     public function Create(): void {}
     public function ApplyChanges(): void {}
     public function RegisterPropertyInteger($n,$v): void {$this->properties[$n]=$v;}
@@ -102,6 +106,7 @@ $m->properties['PlantPortalEnabled']=true;
 $m->properties['CirculationSchedule']='00:00-24:00';
 $m->properties['PlantDocumentationFile']=base64_encode("## Fixture\nPrivate documentation");
 $m->ApplyChanges();
+schemaModuleCheck(count($m->portalMessages)>0,'SDK transport accepts JSON string during ApplyChanges');
 schemaModuleCheck($m->visualizationType===1&&str_contains($m->GetVisualizationTile(),'Private documentation')&&end($m->portalMessages)['type']==='plant-live','optional SDK tile and live payload');
 schemaModuleCheck(str_contains($m->values['PlantSchema'],'ha-schema'),'original live variable remains');
 schemaModuleCheck(end($m->portalMessages)['circulation']['WindowActive']===true&&end($m->portalMessages)['circulation']['ActualRun']===null,'schedule projection only');

@@ -34,7 +34,7 @@ const components=/*COMPONENTS*/{};
 let current=/*INITIAL_DATA*/null,selected='store',last=Date.now();
 let tab='live';
 const shortcuts=['meter','p1','p2','p5','m1','m2','floor','store','ww','tap','circ','solar','balcony','east','west'];
-const hotspots=[['meter',25,165,171,140],['hx',234,167,84,138],['p1',348,190,54,76],['p5',465,190,54,76],['m2',428,374,60,37],['p2',292,402,56,70],['floor',53,505,312,166],['store',530,55,306,596],['ww',852,50,115,60],['tap',900,111,90,90],['circ',859,543,105,65],['solar',900,312,76,182],['balcony',1170,55,200,138],['east',1170,230,200,138],['west',1170,405,200,138],['a1',983,204,54,70],['a2',1031,333,54,65]];
+const hotspots=[['meter',25,165,171,140],['hx',234,167,84,138],['p1',348,190,54,76],['p5',465,190,54,76],['m2',428,374,60,37],['p2',292,402,56,70],['floor',53,505,312,166],['store',530,55,306,596],['ww',852,50,115,60],['tap',900,111,90,90],['circ',859,543,125,124],['solar',900,312,76,182],['balcony',1170,55,200,138],['east',1170,230,200,138],['west',1170,405,200,138],['a1',983,204,54,70],['a2',1031,333,54,65]];
 function selectTab(name){
  tab=name;root.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===name)));
  ['live','inventory','doc','questions'].forEach(n=>el(n).hidden=n!==name);

@@ -16,4 +16,12 @@ foreach(['SVG','CSS','Static'] as $mode){
  circCheck($s['Animation']['circ_flow']==='scheduled'&&$s['CirculationProgram']['ActualRun']===null,'program active, not measured');
  circCheck(str_contains($html,'data-component="tap"')&&str_contains($html,'Zeitfenster laut Plan aktiv')&&!str_contains($html,'{{circ_'),'tap + current schedule');
 }
+$inline=IPSAHCirculationProgram::inlineWindows($p);
+circCheck(str_contains($inline,'data-window-active="true" style="font-size:11px;fill:#116c51;font-weight:700">03:00–04:00')&&str_contains($inline,'data-window-active="false" style="font-size:11px;fill:#435966;font-weight:500">16:00–16:30'),'inline active window visually distinguished');
+circCheck(str_contains($html,'data-circulation-windows="true"')&&!str_contains($html,'<!--CIRCULATION_WINDOWS-->'),'inline schedule integrated');
+circCheck(IPSAHCirculationProgram::inlineWindows(IPSAHCirculationProgram::evaluate([],$now))==='','no invented windows');
+$many=IPSAHCirculationProgram::evaluate(['ScheduleText'=>'01:00-01:30; 02:00-02:30; 03:00-03:30; 04:00-04:30; 05:00-05:30'],strtotime('2026-01-10 05:15:00'));
+$inline=IPSAHCirculationProgram::inlineWindows($many);
+circCheck(str_contains($inline,'05:00–05:30')&&str_contains($inline,'+2 weitere'),'active window remains visible in long schedule');
+circCheck(str_contains(IPSAHCirculationProgram::render($p),'fill="#f3f8f6"')&&str_contains(IPSAHCirculationProgram::render($p),'style="fill:#173646;font-size:26px;font-weight:750"'),'bright clock and explicit high contrast even with global SVG styles');
 echo "OK: circulation schedule, bounds, unknown actual run and faucet symbol\n";

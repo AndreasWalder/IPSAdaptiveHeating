@@ -271,6 +271,7 @@ final class IPSAHPlantSchema
         $tokens=[];
         foreach ($state['Tokens'] as $key=>$value) $tokens['{{'.$key.'}}']=htmlspecialchars((string)$value,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
         $html=strtr($template,$tokens);
+        $html=str_replace('<!--CIRCULATION_WINDOWS-->',IPSAHCirculationProgram::inlineWindows($state['CirculationProgram']??[]),$html);
         $html=str_replace('<!--CIRCULATION_PROGRAM-->',IPSAHCirculationProgram::render($state['CirculationProgram']??[]),$html);
         $html=str_replace('<!--PLANT_DETAILS-->',IPSAHPlantDetails::render($state['PlantDetails']??[]),$html);
         $html=str_replace('<div class="ha-legend">',IPSAHPlantInventory::render($state['InstallationEvidence']??[], $state['InstallationLive']??[]).'<div class="ha-legend">',$html);

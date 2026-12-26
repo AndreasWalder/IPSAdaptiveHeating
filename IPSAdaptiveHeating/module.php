@@ -460,7 +460,8 @@ class IPSAdaptiveHeating extends IPSModuleStrict
     {
         if (!$this->ReadPropertyBoolean('PlantPortalEnabled')) return;
         // Rendering cannot interrupt existing room/plant diagnostics.
-        try { $this->UpdateVisualizationValue($this->portalPayload()); } catch(Throwable $ignored) {}
+        // The native SDK bridge accepts a string here, not a nested PHP array.
+        try { $this->UpdateVisualizationValue($this->json($this->portalPayload())); } catch(Throwable $ignored) {}
     }
 
     public function GetVisualizationTile(): string
