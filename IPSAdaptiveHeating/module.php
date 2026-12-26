@@ -12,6 +12,7 @@ require_once __DIR__.'/../libs/PlantContext.php';
 require_once __DIR__.'/../libs/PlantDiagnostics.php';
 require_once __DIR__.'/../libs/PlantSignals.php';
 require_once __DIR__.'/../libs/PlantSchema.php';
+require_once __DIR__.'/../libs/PlantDetails.php';
 require_once __DIR__.'/../libs/Environment.php';
 require_once __DIR__.'/../libs/LongDiagnostics.php';
 require_once __DIR__.'/../libs/HeatContext.php';
@@ -36,6 +37,8 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         $this->RegisterPropertyInteger('PlantSchemaLiveInterval',5);
         $this->RegisterPropertyString('PlantSchemaOverrides','[]');
         $this->RegisterPropertyString('HeatTopology','');
+        $this->RegisterPropertyString('PlantDetails','');
+        $this->RegisterPropertyString('PrivateInstallation','');
         $this->RegisterPropertyBoolean('AFDEnabled',true);
         $this->RegisterPropertyInteger('AFDSnapshotID',0);
         $this->RegisterAttributeString('AFDHistory','{}');
@@ -78,7 +81,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             foreach ($form['actions'] as &$item) {
                 if (isset($values[$item['name']??''])) $item['values']=$values[$item['name']];
                 if (($item['name']??'')==='DiagnosticArchiveAt') $item['caption']='Archivstand der Tabellen: '.($analysis['At']??'Noch keine Analyse – Aktualisieren anklicken');
-                if (($item['name']??'')==='PlantSchemaAt') $item['caption']='Anlagenschema: '.($schema['At']??'Noch keine Momentaufnahme').' · '.($schema['ValidSignals']??0).'/'.count(IPSAHPlantSchema::specs()).' verfügbare Signale';
+                if (($item['name']??'')==='PlantSchemaAt') $item['caption']='Anlagenschema: '.($schema['At']??'Noch keine Momentaufnahme').' · '.($schema['ValidSignals']??0).'/'.($schema['TotalSignals']??(count(IPSAHPlantSchema::specs())-1)).' verfügbare Signale';
             }
             unset($item);
         } catch(Throwable $e) {
@@ -97,7 +100,8 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         try {
             [$p,$s]=$this->config();
             $this->root();
-            IPSAHHeatContext::topology($this->ReadPropertyString('HeatTopology'),false);
+            IPSAHPrivateInstallation::read($this->ReadPropertyString('PrivateInstallation'));
+            $this->heatTopology();
             $this->SetTimerInterval('MonitorTimer',$this->ReadPropertyBoolean('Monitor')?300000:0);
             $this->SetTimerInterval('AnalysisTimer',$this->ReadPropertyBoolean('AutoAnalysis')?1800000:0);
             $this->SetValue('Status','Analysemodus – keine KNX-Schreibzugriffe');
@@ -120,10 +124,27 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         return max(5,min(60,$this->ReadPropertyInteger('PlantSchemaLiveInterval')));
     }
 
+    private function privateData(): array
+    {
+        try {
+            return IPSAHPrivateInstallation::scoped($this->ReadPropertyInteger('RootID'),IPSAHPrivateInstallation::read($this->ReadPropertyString('PrivateInstallation')));
+        } catch(Throwable $e) {return [];}
+    }
+
+    private function plantKnowledge(): array {return $this->privateData()['PlantKnowledge']??[];}
+    private function inventory(): array {return $this->privateData()['InstallationEvidence']??[];}
+    private function detailsJson(): string
+    {
+        $raw=$this->ReadPropertyString('PlantDetails');
+        if(trim($raw)!=='')return $raw;
+        $data=$this->privateData()['PlantDetails']??[];
+        return $data?$this->json($data):'';
+    }
+
     private function schemaInstallation(): array
     {
         $root=$this->ReadPropertyInteger('RootID');
-        $schema=IPSAHPlantSchema::installation($root);
+        $schema=IPSAHPlantSchema::installation($root,$this->privateData());
         try {
             if (!$schema||!IPS_ObjectExists($root)||IPS_GetName($root)!==($schema['RootName']??null)
                 ||IPS_GetParent($root)!==($schema['RootParentID']??null)
@@ -165,7 +186,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         $raw=null;$updated=null;
         if (($source['State']??'')==='Matched') {
             try {
-                if ($id<=1||$id===24303||!IPS_VariableExists($id)||IPSAdaptiveHeatingData::isInSubtree($id,$this->InstanceID)) $source['State']='MissingVariable';
+                if ($id<=1||$id===($this->plantKnowledge()['InvalidFloorReturnID']??0)||!IPS_VariableExists($id)||IPSAdaptiveHeatingData::isInSubtree($id,$this->InstanceID)) $source['State']='MissingVariable';
                 else {
                     $parent=IPS_GetParent($id);
                     if (IPS_InstanceExists($parent)&&IPS_GetInstance($parent)['InstanceStatus']!==102) $source['State']='SourceInactive';
@@ -263,11 +284,13 @@ class IPSAdaptiveHeating extends IPSModuleStrict
 
     private function heatTopology(): array
     {
-        return IPSAHHeatContext::topology($this->ReadPropertyString('HeatTopology'),(bool)IPSAHPlantContext::installation($this->ReadPropertyInteger('RootID')));
+        $raw=$this->ReadPropertyString('HeatTopology');
+        if(trim($raw)===''&&!empty($this->privateData()['HeatTopology']))$raw=$this->json($this->privateData()['HeatTopology']);
+        return IPSAHHeatContext::topology($raw,false);
     }
 
     private function afdArchiveContext(): string
-    { return $this->ReadPropertyString('HeatTopology').'|'.$this->ReadPropertyInteger('LearningStart'); }
+    { return $this->json($this->heatTopology()).'|'.$this->ReadPropertyInteger('LearningStart'); }
 
     /** Small counter-only archive query, independent of expensive room/history analysis.
      * One successful scalar topic only; no new archive setup, and no inferred starts.
@@ -330,7 +353,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             $schema=$this->schemaInstallation();
             if (!$schema) throw new RuntimeException('Anlagenschema: bekannte Anlagenzuordnung nicht gefunden (Heizungszweig prüfen).');
             $now=time();$interval=$this->schemaInterval();
-            $overrides=IPSAHPlantSchema::overrides($this->ReadPropertyString('PlantSchemaOverrides'));
+            $overrides=IPSAHPlantSchema::overrides($this->ReadPropertyString('PlantSchemaOverrides'),(int)($this->plantKnowledge()['InvalidFloorReturnID']??0));
             $gateway=(int)($schema['GatewayID']??0);
             $auto=$this->schemaModbus($gateway);
             $danfoss=$this->schemaDanfoss($schema,$now);
@@ -339,6 +362,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             catch(Throwable $e) { /* Solar sources remain unknown. */ }
             $signals=[];
             foreach (IPSAHPlantSchema::specs() as $key=>$spec) {
+                if ($key==='p8') { $signals[$key]=$this->schemaRead($key,['ID'=>0,'Kind'=>'None','State'=>'IndependentProgram'], $now); continue; }
                 if (array_key_exists($key,$overrides)) {
                     $id=$overrides[$key];
                     $signals[$key]=$this->schemaRead($key,['ID'=>$id,'Kind'=>'Manual','State'=>$id>0?'Matched':'Disabled'], $now);
@@ -364,8 +388,6 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             // Refuse ambiguous source reuse (including manual override vs default).
             $byID=[];
             foreach ($signals as $key=>$s) if (!empty($s['Fresh'])) {
-                // The P8 candidate may intentionally show the same relay as a confirmed manual P8 assignment.
-                if ($key==='p8_output'&&($signals['p8']['ID']??0)===$s['ID']&&!empty($signals['p8']['Fresh'])) continue;
                 $byID[$s['ID']][]=$key;
             }
             foreach ($byID as $keys) if (count($keys)>1) foreach ($keys as $key) {
@@ -373,8 +395,10 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             }
             $directions=[];
             foreach (IPSAHPlantSchema::PUMPS as $pump) $directions[$pump]=$this->ReadPropertyString('PlantSchemaDirection'.strtoupper($pump));
-            $state=IPSAHPlantSchema::state($signals,$directions,$interval,$now,$this->ReadPropertyString('PlantSchemaAnimationMode'));
-            $state['ControlStudy']=IPSAHControlStudy::live($this->plantSignals($now),$state['Signals']);
+            $state=IPSAHPlantSchema::state($signals,$directions,$interval,$now,$this->ReadPropertyString('PlantSchemaAnimationMode'),$this->inventory(),json_decode($this->GetValue('PlantSchemaData'),true)?:[]);
+            $detailsTopology=[];try {$detailsTopology=$this->heatTopology();} catch(Throwable $ignored) {}
+            $state['PlantDetails']=IPSAHPlantDetails::report($this->detailsJson(),[],$detailsTopology);
+            $state['ControlStudy']=IPSAHControlStudy::live($this->plantSignals($now),$state['Signals'],$this->privateData()['ControlSnapshot']??[]);
             $state['HafnertecAFD']=$this->afdStatus($now);
             try { [$schemaProfiles]=$this->config();$state['HafnertecAFD']=$this->attachAFDArchive($state['HafnertecAFD'],$schemaProfiles); } catch(Throwable $ignored) {}
             $geometryHTML='';
@@ -419,7 +443,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         // v0.4: alte verschachtelte Wochenpläne weiterhin als Entwurf lesen.
         if (!$s) foreach ($p as $r) foreach ($r['Schedule']??[] as $point) $s[]=['Room'=>$r['Room'],'Day'=>$point['Day'],'Time'=>$point['Time'],'Mode'=>'Fixed','Target'=>$point['Target']];
         $p=array_map(static fn($r)=>array_replace(IPSAHRoomProfiles::make($r['Room']),$r),$p);
-        $p=IPSAHPlantContext::profiles($p,IPSAHPlantContext::installation($this->ReadPropertyInteger('RootID')));
+        $p=IPSAHPlantContext::profiles($p,$this->plantKnowledge());
         IPSAHRoomProfiles::validate($p,$s);
         return [$p,$s];
     }
@@ -447,10 +471,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
     public function LoadInstallationDefaults(): void
     {
         try {
-            $path=__DIR__.'/../config/Anlagenkonfiguration.json';
-            $raw=is_readable($path)?file_get_contents($path):false;
-            if ($raw===false||strlen($raw)>2000000) throw new RuntimeException('Anlagenkonfiguration fehlt oder ist nicht lesbar.');
-            $d=json_decode($raw,true,512,JSON_THROW_ON_ERROR);
+            $d=IPSAHPrivateInstallation::read($this->ReadPropertyString('PrivateInstallation'));
             $defaults=$d['RoomProfiles']??[];
             if (!is_array($defaults)||!$defaults) throw new RuntimeException('Anlagenkonfiguration ungültig.');
             IPSAHRoomProfiles::validate($defaults,[]);
@@ -542,10 +563,11 @@ class IPSAdaptiveHeating extends IPSModuleStrict
     }
     private function plantSignals(int $now): array
     {
+        $gateway=(int)($this->schemaInstallation()['GatewayID']??0);
         $candidates=[];
         foreach (IPS_GetInstanceListByModuleID(IPSAHPlantSignals::MODBUS) as $iid) {
             try {
-                if (IPS_GetInstance($iid)['ConnectionID']!==IPSAHPlantSignals::GATEWAY) continue;
+                if (IPS_GetInstance($iid)['ConnectionID']!==$gateway) continue;
                 $cfg=json_decode(IPS_GetConfiguration($iid),true);
                 if (!is_array($cfg)) continue;
                 $ids=[];$preferred=[];
@@ -556,10 +578,10 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                     if (IPS_GetObject($id)['ObjectIdent']==='Value') $preferred[]=$id;
                 }
                 $id=count($preferred)===1?$preferred[0]:(count($ids)===1?$ids[0]:0);
-                $candidates[]=['Gateway'=>IPSAHPlantSignals::GATEWAY,'InstanceID'=>$iid,'Config'=>$cfg,'ID'=>$id];
+                $candidates[]=['Gateway'=>$gateway,'InstanceID'=>$iid,'Config'=>$cfg,'ID'=>$id];
             } catch (Throwable $e) { /* Optional context must not block core analysis. */ }
         }
-        $out=IPSAHPlantSignals::resolve($candidates);
+        $out=IPSAHPlantSignals::resolve($candidates,$gateway);
         foreach ($out as &$signal) {
             $id=$signal['ID'];$v=null;$updated=null;
             if ($id>1) {
@@ -656,7 +678,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             if ($start>=$end) throw new RuntimeException('Lernbeginn liegt in der Zukunft.');
             $weekly=IPSAHWeeklyDraft::build($profiles,$now);
             $weeklyByRoom=array_column($weekly['Rooms'],null,'Room');
-            $by=array_column($profiles,null,'Room'); $rows=[]; $plant=IPSAHPlantContext::installation($this->ReadPropertyInteger('RootID')); $central=$this->central($plant);
+            $by=array_column($profiles,null,'Room'); $rows=[]; $plant=$this->plantKnowledge(); $central=$this->central($plant);
             if (!$central['OutdoorID']['ID']&&count($mapping['OutdoorIDs'])===1) {
                 $id=$mapping['OutdoorIDs'][0]; $central['OutdoorID']=['ID'=>$id,'Value'=>$this->live($id,-60,60),'Updated'=>IPS_GetVariable($id)['VariableUpdated']];
             }
@@ -1007,7 +1029,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                         $targetHistory=$get((int)$central['FlowTargetID']['ID']);
                         $mf=$get((int)$plant['MasterFlowID']);
                         $flowSegments=IPSAHPlantDiagnostics::intervals($flowHistory['QueryComplete']?$flowHistory['Rows']:[],$start,$end,0,100);
-                        $stb=IPSAHPlantInventory::stbExposure($flowSegments,$start,$end);
+                        $stb=IPSAHPlantInventory::stbExposure($flowSegments,$start,$end,isset($this->inventory()['FloorProtection']['LabelC'])?(float)$this->inventory()['FloorProtection']['LabelC']:null);
                         $spikes=IPSAHPlantDiagnostics::spikes(
                             $flowSegments,
                             IPSAHPlantDiagnostics::intervals($targetHistory['QueryComplete']?$targetHistory['Rows']:[],$start,$end,0,100),
@@ -1132,11 +1154,12 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             if ($history&&$this->ReadPropertyBoolean('PlantSchemaEnabled')) $this->RefreshPlantSchema();
             $schemaSnapshot=json_decode($this->GetValue('PlantSchemaData'),true)?:[];
             $report['PlantVisualization']=IPSAHPlantSchema::export($schemaSnapshot,time());
-            if(!empty($report['Danfoss'])) $report['Danfoss']['ControlStudy']=IPSAHControlStudy::live($report['Danfoss']['Signals']??[],$report['PlantVisualization']['Signals']??[]);
+            $report['PlantDetails']=IPSAHPlantDetails::report($this->detailsJson(),$rows,$topology);
+            if(!empty($report['Danfoss'])) $report['Danfoss']['ControlStudy']=IPSAHControlStudy::live($report['Danfoss']['Signals']??[],$report['PlantVisualization']['Signals']??[],$this->privateData()['ControlSnapshot']??[]);
             $siteSchema=$this->schemaInstallation();
             if ($siteSchema) {
                 // Evidence is outside the thermal/plant study signature, and never modifies a source.
-                $report['InstallationEvidence']=IPSAHPlantInventory::evidence();
+                $report['InstallationEvidence']=IPSAHPlantInventory::evidence($this->inventory());
                 $storeSources=[];
                 if (($report['PlantVisualization']['State']??'')==='LiveSnapshot') {
                     foreach (['store_top','store_mid','store_bottom','ww'] as $key) {
@@ -1192,7 +1215,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 'AboveLimitSeconds'=>$extended['FlowEpisodes']['AboveLimitSeconds']??null,'STBLabelExposure'=>$extended['STBLabelExposure']??[],'OscillationCandidates'=>($extended['FlowEpisodes']['OscillationCandidates']['State']??'')==='Observed'?$extended['FlowEpisodes']['OscillationCandidates']['PatternCount']:null,
                 'FaultConfirmed'=>false,'WriteEnabled'=>false];
             if (($extended['FlowEpisodes']['EpisodeCount']??0)>0) $report['PrioritizedIssues'][]=['Priority'=>(($extended['FlowEpisodes']['PeakAboveLimitC']??0)-($extended['FlowEpisodes']['LimitFromECLSnapshotC']??0)>=5?'High':'Medium'),'Scope'=>'Danfoss','Code'=>'FLOW_ABOVE_CONFIGURED_LIMIT','Detail'=>'Vorlauf-Ist über Sollwertbegrenzung des ECL-Snapshots beobachtet; Dauer und Reglerzustand fachlich prüfen. Kein bestätigter Defekt.'];
-            if (($extended['STBLabelExposure']['EpisodeCount']??0)>0) $report['PrioritizedIssues'][]=['Priority'=>'High','Scope'=>'Danfoss','Code'=>'S4_AT_OR_ABOVE_STB_LABEL','Detail'=>'S4 erreicht oder überschreitet die STB-Aufschrift 50 °C im Archiv. Schutzfunktion fachlich prüfen; keine Auslöse-Rückmeldung und kein bestätigter Defekt.'];
+            if (($extended['STBLabelExposure']['EpisodeCount']??0)>0) $report['PrioritizedIssues'][]=['Priority'=>'High','Scope'=>'Danfoss','Code'=>'S4_AT_OR_ABOVE_STB_LABEL','Detail'=>'S4 erreicht oder überschreitet die lokal dokumentierte STB-Aufschrift im Archiv. Schutzfunktion fachlich prüfen; keine Auslöse-Rückmeldung und kein bestätigter Defekt.'];
             if (($report['PlantVisualization']['InstallationLive']['S4AtOrAboveLabel']??null)===true) $report['PrioritizedIssues'][]=['Priority'=>'High','Scope'=>'Danfoss','Code'=>'S4_CURRENT_STB_LABEL','Detail'=>'Frischer S4-Wert mindestens 50 °C (STB-Aufschrift). Fachlich prüfen; keine automatische Aktion.'];
             if (($extended['FlowEpisodes']['OscillationCandidates']['PatternCount']??0)>0) $report['PrioritizedIssues'][]=['Priority'=>'Medium','Scope'=>'Danfoss','Code'=>'REPEATED_FLOW_DEVIATIONS','Detail'=>'Wiederholt alternierende Vorlauf-Ist/Soll-Abweichungen beobachtet. Reglerverhalten und Signalwechsel vergleichen; kein Defektnachweis.'];
             if (($extended['Associations']['NoDemandWarmFlowPumpOnHours']??0)>=12) $report['PrioritizedIssues'][]=['Priority'=>'Medium','Scope'=>'Danfoss','Code'=>'WARM_FLOW_NO_DEMAND','Detail'=>'Warmer Vorlauf und aktive Pumpe bei gleichzeitig sehr geringer Stellgröße aller erfassten Räume; hydraulische/energetische Bedeutung offen. Dauerbetrieb allein ist kein Fehler.'];
@@ -1312,7 +1335,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 $html.='<p>Letzte 7 abgeschlossene Kalendertage: '.$n($lastWeek['EnergyKWh']??null,'kWh').' · Archivabdeckung '.$n($lastWeek['CoveragePercent']??null,'%').'</p>';
                 $html.='<p>Vorlauf über ECL-Sollwertgrenze: '.$esc($sp['EpisodeCount']??'–').' Episoden · Dauer: '.$n(isset($sp['AboveLimitSeconds'])?$sp['AboveLimitSeconds']/60:null,'min').' · Spitze: '.$n($sp['PeakAboveLimitC']??null,'°C').'</p>';
                 $stb=$ex['STBLabelExposure']??[];
-                if ($stb) $html.='<p><b>S4 ab STB-Aufschrift 50 °C:</b> '.$esc($stb['EpisodeCount']??'–').' Episoden · '.$n(isset($stb['SecondsAtOrAbove'])?$stb['SecondsAtOrAbove']/60:null,'min').' · Max '.$n($stb['PeakC']??null,'°C').' · Archivabdeckung '.$n($stb['CoveragePercent'],'%').' · Keine Auslöse-Rückmeldung.</p>';
+                if ($stb) $html.='<p><b>S4 ab STB-Aufschrift '.$n($stb['LabelC']??null,'°C').':</b> '.$esc($stb['EpisodeCount']??'–').' Episoden · '.$n(isset($stb['SecondsAtOrAbove'])?$stb['SecondsAtOrAbove']/60:null,'min').' · Max '.$n($stb['PeakC']??null,'°C').' · Archivabdeckung '.$n($stb['CoveragePercent'],'%').' · Keine Auslöse-Rückmeldung.</p>';
                 foreach($stb['Episodes']??[] as $e) $html.='<div>S4/STB: '.$esc(date('d.m. H:i:s',$e['StartAt'])).' – '.$esc(date('H:i:s',$e['EndAt'])).' · '.$n($e['PeakC'],'°C').' · '.$n($e['DurationSeconds']/60,'min').'</div>';
                 if(!empty($ex['TransitionStudy']['Signals'])){
                     $html.='<details><summary>Reglerwechsel: S4 davor / danach</summary>';

@@ -6,9 +6,9 @@ require_once __DIR__.'/../libs/WeeklyDraft.php';
 require_once __DIR__.'/../libs/Progress.php';
 require_once __DIR__.'/../libs/AdvancedAnalysis.php';
 function plantCheck(bool $ok,string $why): void { if (!$ok) throw new RuntimeException($why); }
-$p=IPSAHPlantContext::installation(22841);
-plantCheck($p['InvalidFloorReturnID']===24303&&!IPSAHPlantContext::installation(1),'Installation isolation');
-foreach ([[24303,19.2,false,'KnownInvalidSource'],[0,null,false,'NotConfigured'],[12345,27.0,true,'Disabled'],[58268,40.5,false,'WrongCircuit'],[12345,null,false,'InvalidReading']] as [$id,$value,$disabled,$state]) {
+$p=IPSAHPlantContext::installation(91001,json_decode(file_get_contents(__DIR__.'/fixtures/installation.json'),true));
+plantCheck($p['InvalidFloorReturnID']===91002&&!IPSAHPlantContext::installation(1),'Installation isolation');
+foreach ([[91002,19.2,false,'KnownInvalidSource'],[0,null,false,'NotConfigured'],[12345,27.0,true,'Disabled'],[91003,40.5,false,'WrongCircuit'],[12345,null,false,'InvalidReading']] as [$id,$value,$disabled,$state]) {
     $r=IPSAHPlantContext::returnState(['ID'=>$id,'Value'=>$value],$disabled,$p);
     plantCheck($r['State']===$state&&$r['EffectiveID']===0&&$r['Value']===null,'Exclude '.$state);
     $c=['ReturnID'=>$r];$old=['FlowReturnPairedHours'=>168,'MeanFlowReturnDifference'=>19.58,'ReturnConstantReview'=>true];

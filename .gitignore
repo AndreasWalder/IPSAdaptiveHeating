@@ -8,3 +8,6 @@ scripts.zip
 *lokal*.json
 *Export*.json
 .env
+
+/config/Anlagenkonfiguration.json
+/config/Anlagenkonfiguration.private.json

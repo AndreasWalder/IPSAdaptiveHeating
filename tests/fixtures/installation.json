@@ -1,0 +1,203 @@
+{
+  "RootID": 91001,
+  "PlantKnowledge": {
+    "InvalidFloorReturnID": 91002,
+    "MasterReturnID": 91003,
+    "SaunaPreference": {
+      "Minimum": 21,
+      "Comfort": 21.5
+    }
+  },
+  "PlantVisualization": {
+    "RootParentID": 91000,
+    "RootName": "Fixture Heating",
+    "SolarRootID": 91004,
+    "SolarRootName": "Fixture Solar",
+    "GatewayID": 91005,
+    "SeparateStores": false,
+    "Sources": {
+      "outside": {
+        "ID": 92000,
+        "ParentID": 93000,
+        "Name": "Fixture outside",
+        "Solar": false
+      },
+      "s3": {
+        "ID": 92001,
+        "ParentID": 93001,
+        "Name": "Fixture s3",
+        "Solar": false
+      },
+      "s4": {
+        "ID": 92002,
+        "ParentID": 93002,
+        "Name": "Fixture s4",
+        "Solar": false
+      },
+      "s4_target": {
+        "ID": 92003,
+        "ParentID": 93003,
+        "Name": "Fixture s4_target",
+        "Solar": false
+      },
+      "s5": {
+        "ID": 92004,
+        "ParentID": 93004,
+        "Name": "Fixture s5",
+        "Solar": false
+      },
+      "ww": {
+        "ID": 92005,
+        "ParentID": 93005,
+        "Name": "Fixture ww",
+        "Solar": false
+      },
+      "energy": {
+        "ID": 92006,
+        "ParentID": 93006,
+        "Name": "Fixture energy",
+        "Solar": false
+      },
+      "p2": {
+        "ID": 92007,
+        "ParentID": 93007,
+        "Name": "Fixture p2",
+        "Solar": false
+      },
+      "east_temp": {
+        "ID": 92008,
+        "ParentID": 93008,
+        "Name": "Fixture east_temp",
+        "Solar": true
+      },
+      "west_temp": {
+        "ID": 92009,
+        "ParentID": 93009,
+        "Name": "Fixture west_temp",
+        "Solar": true
+      },
+      "balcony_temp": {
+        "ID": 92010,
+        "ParentID": 93010,
+        "Name": "Fixture balcony_temp",
+        "Solar": true
+      },
+      "store_top": {
+        "ID": 92011,
+        "ParentID": 93011,
+        "Name": "Fixture store_top",
+        "Solar": true
+      },
+      "store_mid": {
+        "ID": 92012,
+        "ParentID": 93012,
+        "Name": "Fixture store_mid",
+        "Solar": true
+      },
+      "store_bottom": {
+        "ID": 92013,
+        "ParentID": 93013,
+        "Name": "Fixture store_bottom",
+        "Solar": true
+      },
+      "solar_flow": {
+        "ID": 92014,
+        "ParentID": 93014,
+        "Name": "Fixture solar_flow",
+        "Solar": true
+      },
+      "solar_vl": {
+        "ID": 92015,
+        "ParentID": 93015,
+        "Name": "Fixture solar_vl",
+        "Solar": true
+      },
+      "solar_rl": {
+        "ID": 92016,
+        "ParentID": 93016,
+        "Name": "Fixture solar_rl",
+        "Solar": true
+      },
+      "bk_vl": {
+        "ID": 92017,
+        "ParentID": 93017,
+        "Name": "Fixture bk_vl",
+        "Solar": true
+      },
+      "bk_rl": {
+        "ID": 92018,
+        "ParentID": 93018,
+        "Name": "Fixture bk_rl",
+        "Solar": true
+      },
+      "dg_vl": {
+        "ID": 92019,
+        "ParentID": 93019,
+        "Name": "Fixture dg_vl",
+        "Solar": true
+      },
+      "dg_rl": {
+        "ID": 92020,
+        "ParentID": 93020,
+        "Name": "Fixture dg_rl",
+        "Solar": true
+      },
+      "solar_power": {
+        "ID": 92021,
+        "ParentID": 93021,
+        "Name": "Fixture solar_power",
+        "Solar": true
+      },
+      "a1": {
+        "ID": 92022,
+        "ParentID": 93022,
+        "Name": "Fixture a1",
+        "Solar": true
+      },
+      "a2": {
+        "ID": 92023,
+        "ParentID": 93023,
+        "Name": "Fixture a2",
+        "Solar": true
+      },
+      "v3": {
+        "ID": 92024,
+        "ParentID": 93024,
+        "Name": "Fixture v3",
+        "Solar": true
+      },
+      "v4": {
+        "ID": 92025,
+        "ParentID": 93025,
+        "Name": "Fixture v4",
+        "Solar": true
+      }
+    }
+  },
+  "InstallationEvidence": {
+    "Components": [
+      [
+        "HX",
+        "Test heat exchanger",
+        "Fixture",
+        "No installed equipment"
+      ]
+    ],
+    "Stores": {
+      "Count": 1,
+      "Separate": false,
+      "Model": "Test tank",
+      "VolumeLitres": 800
+    },
+    "FloorProtection": {
+      "LabelC": 50.0
+    },
+    "Meter": {
+      "Model": "Test meter",
+      "DN": 20,
+      "Qi_Lh": 10.0,
+      "Qp_Lh": 1000.0,
+      "Qs_Lh": 2000.0
+    }
+  }
+}

@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/PlantInventory.php';
+require_once __DIR__.'/PlantDetails.php';
+require_once __DIR__.'/PrivateInstallation.php';
 
 /**
  * Read-only live diagram for the confirmed ECL P330.15 / UVR610 layout.
@@ -11,14 +13,9 @@ final class IPSAHPlantSchema
 {
     public const PUMPS = ['p1','p2','p5','p8','a1','a2'];
 
-    public static function installation(int $root): array
+    public static function installation(int $root,array $data=[]): array
     {
-        $path=__DIR__.'/../config/Anlagenkonfiguration.json';
-        $raw=is_readable($path)?file_get_contents($path):false;
-        $config=$raw===false?[]:json_decode($raw,true);
-        // Separate from PlantKnowledge: adding a visualization must not
-        // change the existing analysis / heating-curve signature.
-        return is_array($config)&&$root>1&&$root===($config['RootID']??0)?($config['PlantVisualization']??[]):[];
+        return IPSAHPrivateInstallation::scoped($root,$data)['PlantVisualization']??[];
     }
 
     /** Label, low/high, unit, decimals, binary, max age seconds. */
@@ -74,7 +71,7 @@ final class IPSAHPlantSchema
             'p1'=>$b('P1 Hauptumwälzpumpe'),
             'p2'=>$b('P2 Fußbodenheizungspumpe',86400),
             'p5'=>$b('P5 Warmwasserladepumpe'),
-            'p8'=>$b('P8 Trinkwasserzirkulationspumpe'),
+            'p8'=>$b('Trinkwasserzirkulation – eigenständiges Programm (kein P8)'),
             'a1'=>$b('A1 Solarpumpe Balkon'),
             'a2'=>$b('A2 Solarpumpe Dach'),
             'v3'=>$b('A3 Ventil Dach Ost (Ausgang)'),
@@ -98,7 +95,7 @@ final class IPSAHPlantSchema
     }
 
     /** Validate optional user overrides. Missing key => auto; ID 0 => intentionally disabled. */
-    public static function overrides(string $encoded): array
+    public static function overrides(string $encoded,int $excludedID=0): array
     {
         $rows=json_decode($encoded,true,512,JSON_THROW_ON_ERROR);
         if (!str_starts_with(ltrim($encoded),'[')||!is_array($rows)||!array_is_list($rows)) throw new RuntimeException('Anlagenschema: Quellenliste ungültig.');
@@ -107,7 +104,7 @@ final class IPSAHPlantSchema
             $key=$row['Signal']??null;$id=$row['VariableID']??null;
             if (!is_string($key)||!isset($specs[$key])||!is_int($id)||$id<0) throw new RuntimeException('Anlagenschema: ungültige Quelle.');
             if (array_key_exists($key,$out)) throw new RuntimeException('Anlagenschema: Quelle doppelt zugeordnet: '.$specs[$key][0]);
-            if ($id===24303) throw new RuntimeException('Anlagenschema: S6 #24303 ist keine nutzbare Messquelle.');
+            if ($excludedID>1&&$id===$excludedID) throw new RuntimeException('Anlagenschema: ausgeschlossene Messquelle.');
             $out[$key]=$id;
         }
         // One explicit source cannot drive two different semantic roles.
@@ -158,12 +155,15 @@ final class IPSAHPlantSchema
     }
 
     /** Calculate CSS states exclusively from fresh readings. */
-    public static function state(array $signals,array $directions,int $interval,int $now,string $animationMode='SVG'): array
+    public static function state(array $signals,array $directions,int $interval,int $now,string $animationMode='SVG',array $inventory=[],array $previous=[]): array
     {
+        $evidence=IPSAHPlantInventory::evidence($inventory);
         $specs=self::specs();
         foreach ($specs as $key=>$spec) {
             if (!isset($signals[$key])) $signals[$key]=self::reading($key,[],null,null,$now);
         }
+        // The independent circulation pump cannot be inferred from controller outputs.
+        $signals['p8']=self::reading('p8',['State'=>'IndependentProgram'],null,null,$now);
         $meter=$signals['meter_status'];
         // Native meter values need a known active standard data layout; the
         // alternative layout (type 4) has different registers. Missing status
@@ -189,7 +189,7 @@ final class IPSAHPlantSchema
         $tokens=[];$missing=[];$available=0;
         foreach ($specs as $key=>[$name,$lo,$hi,$unit,$decimals]) {
             $value=$v($key);
-            if ($value===null) $missing[]=$name;
+            if ($value===null) {if ($key!=='p8') $missing[]=$name;}
             else ++$available;
             $tokens[$key]=$value===null?'–':trim(number_format($value,$decimals,',','.').' '.$unit);
         }
@@ -213,7 +213,8 @@ final class IPSAHPlantSchema
         $tokens['sec_flow']=$expected($on('p1')&&($on('p2')||$on('p5')));
         $tokens['fbh_flow']=$expected($on('p2'));
         $tokens['ww_flow']=$expected($on('p5'));
-        $tokens['circ_flow']=$expected($on('p8'));
+        $tokens['circ_flow']='';
+        $tokens['p8_label']='Internes Programm · Lauf unbekannt';
         $solarNotZero=$v('solar_flow')===null||$v('solar_flow')>0;
         // A measured zero supersedes an ON command; a positive common flow cannot
         // prove any individual collector branch. Branches remain expected only.
@@ -222,14 +223,42 @@ final class IPSAHPlantSchema
         $tokens['west_flow']=$expected($on('a2')&&$on('v4')&&$solarNotZero);
         $tokens['roof_flow']=$expected($on('a2')&&$solarNotZero&&($on('v3')||$on('v4')));
         $tokens['solar_common']=$v('solar_flow')!==null&&$v('solar_flow')>0?'measured':$expected($v('solar_flow')===null&&($on('a1')||$on('a2')));
+        // Display positions, not physical movement. Animate indicators only between
+        // two fresh readings of the same source; never fabricate movement on first load.
+        $motion=[];$lastAt=isset($previous['At'])?strtotime($previous['At']):false;
+        $canCompare=$lastAt!==false&&$lastAt<=$now&&$now-$lastAt<=120;
+        foreach(['m1_position','m2_position'] as $key){
+            $pos=$v($key);$old=$previous['Signals'][$key]??[];
+            $angle=$pos===null?0.0:round(-120+2.4*$pos,2);
+            $prevPos=$canCompare&&$pos!==null&&!empty($old['Fresh'])&&is_numeric($old['Value']??null)&&$old['Value']>=0&&$old['Value']<=100
+                &&($old['ID']??0)>1&&($old['ID']??0)===($signals[$key]['ID']??0)?(float)$old['Value']:null;
+            $changed=$prevPos!==null&&abs($pos-$prevPos)>=0.5;
+            $motion[$key]=['PositionPercent'=>$pos,'PreviousPositionPercent'=>$prevPos,'Angle'=>$pos===null?null:$angle,'PreviousAngle'=>$changed?round(-120+2.4*$prevPos,2):null,'IndicatorChanged'=>$changed,'PhysicalMovementConfirmed'=>false];
+            $tokens[$key.'_angle']=(string)$angle;
+            $tokens[$key.'_state']=$pos===null?'position-unknown':($changed?'position-known position-changed':'position-known');
+        }
+        foreach(['v3','v4'] as $key){
+            $tokens[$key.'_label']=$v($key)===null?'?':($on($key)?'EIN':'AUS');
+        }
+        // Color on a fixed scale from cold to warm. No inferred energy content or charging direction.
+        foreach(['store_top','store_mid','store_bottom'] as $key){
+            $temp=$v($key);
+            $tokens[$key.'_color']=$temp===null?'#e4e9ec':($temp<30?'#dbeaf3':($temp<45?'#e6ecd6':($temp<60?'#f8e6c6':($temp<80?'#f5d2bd':'#eab3a4'))));
+        }
+        $tokens['meter_model']=(string)($evidence['Meter']['Model']??'Wärmezähler');
+        $tokens['meter_dn']=isset($evidence['Meter']['DN'])?'Primär · DN '.(int)$evidence['Meter']['DN']:'Primär';
+        $tokens['store_model']=(string)($evidence['Stores']['Model']??'Schichtspeicher');
+        $tokens['store_volume']=isset($evidence['Stores']['VolumeLitres'])?'1 Speicher · '.(int)$evidence['Stores']['VolumeLitres'].' l dokumentiert':'Gemeinsamer Speicher · Volumen offen';
+        $tokens['stb_label']=isset($evidence['FloorProtection']['LabelC'])?number_format((float)$evidence['FloorProtection']['LabelC'],0,',','.').' °C · Aufschrift':'Aufschrift nicht erfasst';
+        $tokens['circulation_label']=($evidence['DHWCirculation']['Control']??null)==='IndependentProgram'?'internes Programm':'Ansteuerung offen';
         $tokens['mode']='IP-Symcon · '.date('d.m.Y H:i:s',$now);
-        $tokens['source']='Lesend · '.$available.'/'.count($specs).' gültige Quellen · alle '.$interval.' s. Zählerstatus: '
+        $tokens['source']='Lesend · '.$available.'/'.(count($specs)-1).' gültige Quellen · alle '.$interval.' s. Zählerstatus: '
             .($v('meter_status')===null?'unbekannt':($v('meter_status')===0.0?'OK':'Prüfen'))
             .'. Zählerlayout: '.($layout?'Typ '.(int)$type['Value'].' / Adresse '.(int)$address['Value']:'nicht bestätigt').'. Fehlende, alte oder nicht plausible Quellen: '.($missing?implode(', ',$missing):'keine').'.';
         $tokens['controls']='';
-        return ['At'=>date(DATE_ATOM,$now),'ValidSignals'=>$available,'TotalSignals'=>count($specs),'Signals'=>$signals,
+        return ['At'=>date(DATE_ATOM,$now),'ValidSignals'=>$available,'TotalSignals'=>count($specs)-1,'Signals'=>$signals,
             'Animation'=>array_intersect_key($tokens,array_flip(array_merge(self::PUMPS,['pri_flow','sec_flow','fbh_flow','ww_flow','circ_flow','bal_flow','east_flow','west_flow','roof_flow','solar_common']))),
-            'Tokens'=>$tokens,'InstallationEvidence'=>IPSAHPlantInventory::evidence(),'InstallationLive'=>IPSAHPlantInventory::live($signals),'AnimationMode'=>$animationMode,'SeparateStores'=>false,'Storage'=>IPSAHPlantInventory::evidence()['Stores'],'WriteEnabled'=>false,'RotationMeasured'=>false,'ReadIntervalSeconds'=>$interval];
+            'IndicatorMotion'=>$motion,'Tokens'=>$tokens,'InstallationEvidence'=>$evidence,'InstallationLive'=>IPSAHPlantInventory::live($signals,$inventory),'AnimationMode'=>$animationMode,'SeparateStores'=>false,'Storage'=>$evidence['Stores'],'WriteEnabled'=>false,'RotationMeasured'=>false,'ReadIntervalSeconds'=>$interval];
     }
 
     public static function render(array $state): string
@@ -239,6 +268,7 @@ final class IPSAHPlantSchema
         $tokens=[];
         foreach ($state['Tokens'] as $key=>$value) $tokens['{{'.$key.'}}']=htmlspecialchars((string)$value,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
         $html=strtr($template,$tokens);
+        $html=str_replace('<!--PLANT_DETAILS-->',IPSAHPlantDetails::render($state['PlantDetails']??[]),$html);
         $html=str_replace('<div class="ha-legend">',IPSAHPlantInventory::render($state['InstallationEvidence']??[], $state['InstallationLive']??[]).'<div class="ha-legend">',$html);
         if (($state['AnimationMode']??'SVG')==='SVG') {
             $html=preg_replace_callback('/<g data-class="([a-z0-9_]+)" class="(measured|expected)">((?:(?!<\/g>).)*?)<path([^>]*class="pulse"[^>]*)\/>/s',static function($m) {
@@ -249,6 +279,19 @@ final class IPSAHPlantSchema
                 $end=$m[2]==='ccw'?'-360':'360';
                 return $m[1].'<g class="rotor"><animateTransform attributeName="transform" type="rotate" from="0 0 0" to="'.$end.' 0 0" dur="1.25s" repeatCount="indefinite"/>';
             },$html)??$html;
+        }
+        if (($state['AnimationMode']??'SVG')!=='Static') {
+            foreach($state['IndicatorMotion']??[] as $key=>$m){
+                if(empty($m['IndicatorChanged'])||$m['PreviousAngle']===null||$m['Angle']===null)continue;
+                $from=(string)$m['PreviousAngle'];$to=(string)$m['Angle'];
+                $marker='<!--position-'.$key.'-->';
+                if(($state['AnimationMode']??'SVG')==='SVG'){
+                    $html=str_replace($marker,'<animateTransform attributeName="transform" type="rotate" from="'.$from.' 0 0" to="'.$to.' 0 0" dur="0.65s" fill="freeze"/>',$html);
+                } else {
+                    // CSS alternative for web frontends that suppress SMIL.
+                    $html=str_replace('data-dial="'.$key.'"','data-dial="'.$key.'" style="--ha-from:'.$from.'deg;--ha-to:'.$to.'deg"',$html);
+                }
+            }
         }
         if (preg_match('/\{\{[a-z0-9_]+\}\}/i',$html)) throw new RuntimeException('Anlagenschema enthält nicht aufgelöste Anzeigewerte.');
         return $html;
@@ -278,9 +321,9 @@ final class IPSAHPlantSchema
         foreach ($state['Signals'] as $key=>$s) {
             $signals[$key]=array_intersect_key($s,array_fill_keys(['ID','Kind','Value','Unit','Updated','State','Fresh'],true));
         }
-        return ['At'=>$state['At'],'State'=>'LiveSnapshot','SeparateStores'=>false,'Storage'=>IPSAHPlantInventory::evidence()['Stores'],'ValidSignals'=>$state['ValidSignals'],
+        return ['At'=>$state['At'],'State'=>'LiveSnapshot','SeparateStores'=>false,'Storage'=>$state['Storage']??[],'ValidSignals'=>$state['ValidSignals'],
             'TotalSignals'=>$state['TotalSignals'],'Signals'=>$signals,'Animation'=>$state['Animation'],
-            'InstallationLive'=>$state['InstallationLive']??[],'ControlStudy'=>$state['ControlStudy']??[],
+            'IndicatorMotion'=>$state['IndicatorMotion']??[],'InstallationLive'=>$state['InstallationLive']??[],'ControlStudy'=>$state['ControlStudy']??[],
             'Detail'=>'Separat datierte Live-Momentaufnahme; keine Archivkorrelation und kein physischer Laufsensor.',
             'WriteEnabled'=>false];
     }

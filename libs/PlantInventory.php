@@ -4,59 +4,16 @@ declare(strict_types=1);
 /** Installation evidence (photos and owner confirmation), not electrical commissioning. */
 final class IPSAHPlantInventory
 {
-    public const STB_LABEL_C = 50.0;
-    public const METER_QI_LH = 15.0;
-    public const METER_QP_LH = 1500.0;
-    public const METER_QS_LH = 3000.0;
-
-    public static function evidence(): array
+    public static function evidence(array $configured=[]): array
     {
-        return [
-            'Revision'=>'2026-12-26','Scope'=>'Bekannte Anlage; Eigentümer bestätigt Nopro → Danfoss',
-            'Components'=>[
-                ['ECL','Danfoss ECL Comfort 310 / P330.15','Bestätigt','Regler und ECL-Tool; Nopro ersetzt'],
-                ['HX','Plattenwärmetauscher / Übergabestation','Foto','Primär- und Sekundärkreis getrennt; genaue Anschlussfolge prüfen'],
-                ['M1','Danfoss Stellventil mit Membranregler','Plausibel','Foto; M1-Zuordnung und genauer Typ offen; Position nur Regler-Schätzung'],
-                ['M2','Motorischer Dreiwegemischer FBH','Plausibel','Foto bestätigt Mischer; Zuordnung zum M2-Ausgang offen'],
-                ['P1','Grundfos an Leitung Rücklauf Fernwärme','Offen','Foto bestätigt Pumpe; Zuordnung P1 und hydraulische Seite nicht abschließend geklärt'],
-                ['P2','Grundfos FBH-Vorlauf EG / OG','Plausibel','Foto; physische Pumpe vor S4; KNX-/Reglerstatus ist keine Drehzahl'],
-                ['P5','Warmwasser-Speicherladepumpe','Offen','Reglerausgang bekannt; physische Pumpe nicht identifiziert'],
-                ['P8','Grundfos COMFORT Trinkwasserzirkulation','Plausibel','Foto / Schild Zirkulation; ECA32-Ausgang und Eigenregelung nicht bestätigt'],
-                ['STB','Sicherheitstemperaturbegrenzer FBH','Foto','Beschriftet 50 °C; tatsächliche Auslösung und Verdrahtung unbekannt'],
-                ['S4','ECL Vorlauf FBH','Foto','S4 beschrifteter Fühler am Vorlauf nach Mischgruppe/Pumpe'],
-                ['S6','ECL Rücklauf FBH','Kein Istwert','ECL-Display zeigt Striche; 192 °C / ID 24303 ausgeschlossen; physischer Fühler unbekannt'],
-                ['S3/S5','ECL Führungsvorlauf / -rücklauf','Regler','ECL-Tool und P330.15; Einbauorte nicht abschließend geklärt; S5 nicht FBH-Rücklauf'],
-                ['S10/S2','ECL Warmwasserfühler','Regler','S10 verfügbar; S2/unterer Fühler nicht bestätigt'],
-                ['WMZ','Danfoss SONOMETER 1100','Bestätigt','Seriennummer stimmt mit Leanheat überein; Einbau Niedertemperaturseite'],
-                ['UVR','Technische Alternative UVR610 / C.M.I.','Bestätigt','Separater Solarregler; Balkon, Dach Ost/West'],
-                ['Solar','Solarpumpe Balkon / Dach, A3/A4','Regler','Ausgänge; tatsächliche Ventilstellung und Pumpenlauf offen'],
-                ['Speicher','Pro-Clean PC 1500 Schichtspeicher','Bestätigt','Ein gemeinsamer Speicher (1490 l laut Produktunterlage); hygienischer Trinkwasser-Wärmetauscher; Solar-Sphärentauscher seitlich, kein zweiter Puffer; genaue Anschlüsse und Fühlerhöhen offen'],
-                ['Speicher-S3','Fühlerbeschriftung S3 am großen Speicher','Foto','Regler unbekannt; nicht automatisch ECL S3 zuordnen; weitere Beschriftungen Solar / Heizung'],
-                ['AFD','Hafnertec AFD / Kachelofen','Bestätigt','EG Gang, Wohnzimmer, Küche; Wintergarten indirekt über offenen Durchgang'],
-                ['Armaturen','Schmutzfänger, Absperrungen, Thermometer','Foto','Vier Thermometer an Übergabestation; keine Livequellen dafür bekannt']
-            ],
-            'LegacyController'=>['Name'=>'Nopro','Replaced'=>true,'Evidence'=>'Eigentümer und alter Anschlussplan',
-                'Sensors'=>[
-                    ['T1','Außen','S1'],
-                    ['T2','Rücklauf','S5?'],
-                    ['T3','Vorlauf sekundär','S3?'],
-                    ['T4','Vorlauf Kreis 2','S4?'],
-                    ['T5','Vorlauf Kreis 3','Offen'],
-                    ['T6','Boilerfühler 1 oben','S10?'],
-                    ['T7','Boilerfühler 2 unten','S2?']
-                ],
-                'SensorType'=>'Pt1000 laut Altplan','Actuators'=>['P1/P2/P3/P4/PB1','M1/M2/M3/M4'],
-                'MeterInterface'=>'M-Bus laut Altplan','Limitation'=>'Historische Funktionsbezeichnungen, keine heutige Anschluss-/Klemmenzuordnung. Nur ein Rücklauffühler im Altplan aufgeführt.'],
-            'Meter'=>['Model'=>'SONOMETER 1100','Year'=>2013,'DN'=>15,'PN'=>25,'SensorType'=>'Pt500','AccuracyClass'=>2,
-                'Installation'=>'Niedertemperaturseite laut Typenschild','Qi_Lh'=>self::METER_QI_LH,'Qp_Lh'=>self::METER_QP_LH,'Qs_Lh'=>self::METER_QS_LH,
-                'PhotoCounterKWh'=>139009,'PhotoDate'=>'2026-12-23','Scope'=>'Gesamtstation, nicht FBH allein'],
-            'FloorProtection'=>['LabelC'=>self::STB_LABEL_C,'TripFeedbackAvailable'=>false,'PhysicalTripConfirmed'=>false,
-                'Detail'=>'S4 ist nicht der Auslösekontakt. Foto-Nennwert, keine geprüfte Abschalttemperatur.'],
-            'Stores'=>['Count'=>1,'Separate'=>false,'Model'=>'Pro-Clean PC 1500','NominalLitres'=>1500,'SolarSideExchanger'=>true,'DHWCoil'=>true,'LargeVisibleSensorCount'=>5,'LargeSensorLabels'=>['Heizung (in Nähe)','Solar','S3'],
-                'VolumeLitres'=>1490,'HydraulicConnectionConfirmed'=>false,'EnergyContentKWh'=>null],
-            'OpenQuestions'=>['Zuordnung der fünf Fühler zu ECL/UVR','P1 und P5 physische Position / Zuordnung','P8 Versorgung und Statusquelle','STB-Auslösung / Rückmeldekontakt nur fachlich prüfen','Genaue Primär-/Sekundäranschlüsse und Anschlusspositionen am Schichtspeicher'],
-            'WriteEnabled'=>false
-        ];
+        $configured['WriteEnabled']=false;
+        return $configured+['Components'=>[],'OpenQuestions'=>[],'Stores'=>['Count'=>1,'Separate'=>false,'Model'=>null,'VolumeLitres'=>null],
+            'FloorProtection'=>['LabelC'=>null],'Meter'=>[],'DHWCirculation'=>['RunMeasured'=>false,'ActualRun'=>null],'WriteEnabled'=>false];
+    }
+
+    private static function positive($value): ?float
+    {
+        return is_numeric($value)&&is_finite((float)$value)&&(float)$value>0?(float)$value:null;
     }
 
     /** Differences only for fresh, distinct, time-comparable sources. */
@@ -69,9 +26,12 @@ final class IPSAHPlantInventory
         return round($x['Value']-$y['Value'],2);
     }
 
-    public static function live(array $signals): array
+    public static function live(array $signals,array $configured=[]): array
     {
         $v=static fn(string $k)=>!empty($signals[$k]['Fresh'])?$signals[$k]['Value']:null;
+        $e=self::evidence($configured);$label=self::positive($e['FloorProtection']['LabelC']??null);
+        $qi=self::positive($e['Meter']['Qi_Lh']??null);$qp=self::positive($e['Meter']['Qp_Lh']??null);$qs=self::positive($e['Meter']['Qs_Lh']??null);
+        $limits=$qi!==null&&$qp!==null&&$qs!==null&&$qi<=$qp&&$qp<=$qs;
         $flow=$v('primary_flow');$s4=$v('s4');$max=$v('flow_max');
         $primary=self::pair($signals,'primary_vl','primary_rl');
         $store=self::pair($signals,'store_top','store_bottom');
@@ -79,22 +39,23 @@ final class IPSAHPlantInventory
             'SolarStoreTopMidK'=>self::pair($signals,'store_top','store_mid'),
             'SolarStoreMidBottomK'=>self::pair($signals,'store_mid','store_bottom'),
             'S4C'=>$s4,'S4LiveLimitC'=>$max,'S4VsLiveLimitK'=>self::pair($signals,'s4','flow_max'),
-            'STBLabelC'=>self::STB_LABEL_C,'S4AtOrAboveLabel'=>$s4===null?null:$s4>=self::STB_LABEL_C,
-            'S4MinusSTBLabelK'=>$s4===null?null:round($s4-self::STB_LABEL_C,2),
+            'STBLabelC'=>$label,'S4AtOrAboveLabel'=>$s4===null||$label===null?null:$s4>=$label,
+            'S4MinusSTBLabelK'=>$s4===null||$label===null?null:round($s4-$label,2),
             'STBTripConfirmed'=>false,'MeterFlowLh'=>$flow,
-            'MeterFlowRange'=>$flow===null?'Unavailable':($flow==0?'ZeroReported':($flow<self::METER_QI_LH?'BelowQi':($flow>self::METER_QS_LH?'AboveQs':($flow>self::METER_QP_LH?'AboveQp':'QiToQp')))),
+            'MeterFlowRange'=>$flow===null?'Unavailable':($flow==0?'ZeroReported':(!$limits?'LimitsNotConfigured':($flow<$qi?'BelowQi':($flow>$qs?'AboveQs':($flow>$qp?'AboveQp':'QiToQp'))))),
             'StoredEnergyKWh'=>null,'PhysicalPumpRunConfirmed'=>false,'Limitation'=>'Vergleiche mit Typenschild / Fühlerwerten, nicht Auslösung oder Zählerdefekt. Differenzen maximal 120 s Zeitversatz.'];
     }
 
     /** Half-open valid archive intervals; absolute reference separate from ECL target limit. */
-    public static function stbExposure(array $flow,int $start,int $end): array
+    public static function stbExposure(array $flow,int $start,int $end,?float $label=null): array
     {
+        if($label===null||!is_finite($label)||$label<=0)return ['State'=>'LabelNotConfigured','LabelC'=>null,'EpisodeCount'=>null,'TripConfirmed'=>false,'Episodes'=>[]];
         $covered=0;$seconds=0;$count=0;$longest=0;$run=0;$prev=null;$peak=null;$episodes=[];$active=null;
         foreach ($flow as $x) {
             $a=max($start,$x['A']);$b=min($end,$x['B']);$v=$x['V'];
             if ($a>=$b) continue;
             $d=$b-$a;$covered+=$d;
-            if ($v>=self::STB_LABEL_C) {
+            if ($v>=$label) {
                 if ($prev!==$a||$run===0) {if($active!==null)$episodes[]=$active;$count++;$run=0;$active=['StartAt'=>$a,'EndAt'=>$b,'PeakC'=>$v,'PeakAt'=>$a];}
                 $active['EndAt']=$b;if($v>$active['PeakC']){$active['PeakC']=$v;$active['PeakAt']=$a;}
                 $run+=$d;$seconds+=$d;$longest=max($longest,$run);$peak=$peak===null?$v:max($peak,$v);
@@ -103,7 +64,7 @@ final class IPSAHPlantInventory
         }
         if($active!==null)$episodes[]=$active;
         foreach($episodes as &$e){$e['DurationSeconds']=$e['EndAt']-$e['StartAt'];$e['BoundaryCensored']=$e['StartAt']===$start||$e['EndAt']===$end; $e['TripConfirmed']=false;}unset($e);
-        return ['State'=>$covered?'Observed':'Unavailable','Episodes'=>array_slice(array_reverse($episodes),0,24),'LabelC'=>self::STB_LABEL_C,'Comparison'=>'>=',
+        return ['State'=>$covered?'Observed':'Unavailable','Episodes'=>array_slice(array_reverse($episodes),0,24),'LabelC'=>$label,'Comparison'=>'>=',
             'CoveredSeconds'=>$covered,'CoveragePercent'=>round(100*$covered/max(1,$end-$start),1),
             'SecondsAtOrAbove'=>$covered?$seconds:null,'EpisodeCount'=>$covered?$count:null,
             'LongestEpisodeSeconds'=>$covered?$longest:null,'PeakC'=>$peak,'TripConfirmed'=>false,
@@ -135,13 +96,14 @@ final class IPSAHPlantInventory
     {
         $esc=static fn($x)=>htmlspecialchars((string)$x,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
         $num=static fn($x,$unit)=>$x===null?'–':number_format((float)$x,1,',','.').' '.$unit;
-        $html='<div class="ha-metrics" style="margin-top:14px"><div class="ha-metric"><small>Primär-Spreizung</small><strong>'.$num($live['PrimaryDeltaK']??null,'K').'</strong><span>SONOMETER, nicht FBH</span></div>'
-            .'<div class="ha-metric"><small>Solar oben – unten</small><strong>'.$num($live['SolarStoreTopBottomK']??null,'K').'</strong><span>UVR-Messstellen</span></div>'
-            .'<div class="ha-metric"><small>S4 / STB-Aufschrift</small><strong>'.$num($live['S4C']??null,'°C').' / 50 °C</strong><span>'.(($live['S4AtOrAboveLabel']??null)===true?'S4 erreicht / überschreitet Aufschrift – fachlich prüfen':'Keine Auslöse-Rückmeldung').'</span></div>'
-            .'<div class="ha-metric"><small>Wärmezähler DN15</small><strong>'.$num($live['MeterFlowLh']??null,'l/h').'</strong><span>qi 15 · qp 1500 · qs 3000 l/h</span></div></div>';
-        $html.='<details class="ha-note"><summary><b>Anlagenbestand · vor Ort dokumentiert (23.12.2026)</b></summary>';
-        foreach ($data['Components']??[] as [$id,$name,$status,$detail]) $html.='<div style="padding:4px 0"><b>'.$esc($id).' · '.$esc($name).'</b> · '.$esc($status).' – '.$esc($detail).'</div>';
-        $html.='<p>Nopro ersetzt; alter Klemmenplan ist keine aktuelle Verdrahtungsdokumentation.</p><p><b>Offen:</b> '.$esc(implode('; ',$data['OpenQuestions']??[])).'</p></details>';
+        $meter=$data['Meter']??[];$protection=$data['FloorProtection']??[];
+        $html='<div class="ha-metrics" style="margin-top:14px"><div class="ha-metric"><small>Primär-Spreizung</small><strong>'.$num($live['PrimaryDeltaK']??null,'K').'</strong><span>Gesamtstation, nicht FBH</span></div>'
+            .'<div class="ha-metric"><small>Solar oben – unten</small><strong>'.$num($live['SolarStoreTopBottomK']??null,'K').'</strong><span>Speicher-Messstellen</span></div>'
+            .'<div class="ha-metric"><small>S4 / STB-Aufschrift</small><strong>'.$num($live['S4C']??null,'°C').' / '.$num($protection['LabelC']??null,'°C').'</strong><span>'.(($live['S4AtOrAboveLabel']??null)===true?'S4 erreicht / überschreitet Aufschrift – fachlich prüfen':'Keine Auslöse-Rückmeldung').'</span></div>'
+            .'<div class="ha-metric"><small>'.$esc($meter['Model']??'Wärmezähler').'</small><strong>'.$num($live['MeterFlowLh']??null,'l/h').'</strong><span>qi '.$num($meter['Qi_Lh']??null,'l/h').' · qp '.$num($meter['Qp_Lh']??null,'l/h').' · qs '.$num($meter['Qs_Lh']??null,'l/h').'</span></div></div>';
+        $html.='<details class="ha-note"><summary><b>Anlagenbestand · lokale Dokumentation</b></summary>';
+        foreach ($data['Components']??[] as $c) if(is_array($c)&&count($c)===4)$html.='<div style="padding:4px 0"><b>'.$esc($c[0]).' · '.$esc($c[1]).'</b> · '.$esc($c[2]).' – '.$esc($c[3]).'</div>';
+        $html.='<p><b>Offen:</b> '.$esc(implode('; ',$data['OpenQuestions']??[])).'</p></details>';
         return $html;
     }
 }

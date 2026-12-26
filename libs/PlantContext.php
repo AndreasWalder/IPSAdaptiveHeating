@@ -1,14 +1,12 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/PrivateInstallation.php';
 
 final class IPSAHPlantContext
 {
-    public static function installation(int $root): array
+    public static function installation(int $root,array $data=[]): array
     {
-        $path=__DIR__.'/../config/Anlagenkonfiguration.json';
-        $raw=is_readable($path)?file_get_contents($path):false;
-        $config=$raw===false?[]:json_decode($raw,true);
-        return is_array($config)&&$root>1&&$root===($config['RootID']??0)?($config['PlantKnowledge']??[]):[];
+        return IPSAHPrivateInstallation::scoped($root,$data)['PlantKnowledge']??[];
     }
 
     // Only migrate the exact previous installation default, never another room or a custom target.
@@ -30,7 +28,7 @@ final class IPSAHPlantContext
     {
         $id=(int)$sensor['ID'];
         $known=$id>1&&$id===($plant['InvalidFloorReturnID']??0);
-        if ($known) { $state='KnownInvalidSource'; $detail='S6 liefert 192 °C (ECL-Export); frühere 19,2 °C sind kein Messwert. Kein nutzbarer FBH-Rücklauffühler.'; }
+        if ($known) { $state='KnownInvalidSource'; $detail='Diese lokal ausgeschlossene Quelle liefert keinen nutzbaren FBH-Rücklaufwert.'; }
         elseif ($disabled) { $state='Disabled'; $detail='Rücklauf bewusst nicht ausgewertet.'; }
         elseif ($id<=1) { $state='NotConfigured'; $detail='Kein Rücklauffühler konfiguriert.'; }
         elseif (isset($plant['MasterReturnID'])&&$id===$plant['MasterReturnID']) { $state='WrongCircuit'; $detail='S5 gehört zum Führungskreis, nicht zum FBH-Rücklauf S6.'; }

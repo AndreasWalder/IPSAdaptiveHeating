@@ -25,18 +25,18 @@ class IPSModuleStrict
 }
 require_once __DIR__.'/../IPSAdaptiveHeating/module.php';
 function schemaModuleCheck(bool $ok,string $why): void {if (!$ok) throw new RuntimeException($why);}
-$schema=IPSAHPlantSchema::installation(22841);
-$objects=[22841=>['ParentID'=>17179,'ObjectName'=>'Heizung'],17179=>['ParentID'=>0,'ObjectName'=>'Settings'],30381=>['ParentID'=>17179,'ObjectName'=>'Solar Anlage'],27526=>['ParentID'=>0,'ObjectName'=>'Gateway'],99998=>['ParentID'=>0,'ObjectName'=>'Module']];
-$vars=[];$instances=[27526=>['InstanceStatus'=>102,'ConnectionID'=>0]];$time=time();
+$schema=IPSAHPlantSchema::installation(91001,$private=json_decode(file_get_contents(__DIR__.'/fixtures/installation.json'),true,512,JSON_THROW_ON_ERROR));
+$objects=[91001=>['ParentID'=>91000,'ObjectName'=>'Fixture Heating'],91000=>['ParentID'=>0,'ObjectName'=>'Settings'],91004=>['ParentID'=>91000,'ObjectName'=>'Fixture Solar'],91005=>['ParentID'=>0,'ObjectName'=>'Gateway'],99998=>['ParentID'=>0,'ObjectName'=>'Module']];
+$vars=[];$instances=[91005=>['InstanceStatus'=>102,'ConnectionID'=>0]];$time=time();
 foreach ($schema['Sources'] as $key=>$s) {
     $p=$s['ParentID']; $id=$s['ID'];
-    $objects[$p]=['ParentID'=>$s['Solar']?30381:17179,'ObjectName'=>'Instance'];
+    $objects[$p]=['ParentID'=>$s['Solar']?91004:91000,'ObjectName'=>'Instance'];
     $objects[$id]=['ParentID'=>$p,'ObjectName'=>$s['Name']];
     $instances[$p]=['InstanceStatus'=>102,'ConnectionID'=>0];
     $binary=IPSAHPlantSchema::specs()[$key][5];
     $vars[$id]=['VariableType'=>$binary?0:2,'VariableUpdated'=>$time,'Value'=>$binary?false:21.5];
 }
-$vars[51099]['Value']=true;$vars[38944]['Value']=true;$vars[42059]['Value']=0;
+$vars[92007]['Value']=true;$vars[92022]['Value']=true;$vars[92014]['Value']=0;
 function IPS_ObjectExists(int $id): bool {return isset($GLOBALS['objects'][$id]);}
 function IPS_GetParent(int $id): int {return $GLOBALS['objects'][$id]['ParentID'];}
 function IPS_GetName(int $id): string {return $GLOBALS['objects'][$id]['ObjectName'];}
@@ -56,7 +56,7 @@ function RequestAction(...$args): void {throw new RuntimeException('External act
 function SetValue(...$args): void {throw new RuntimeException('External write forbidden');}
 function IPS_SetProperty(...$args): void {throw new RuntimeException('External configuration forbidden');}
 
-$m=new IPSAdaptiveHeating();$m->Create();$m->properties['RootID']=22841;
+$m=new IPSAdaptiveHeating();$m->Create();$m->properties['RootID']=91001;$m->properties['PrivateInstallation']=json_encode($private);
 $m->properties['PlantSchemaDirectionA1']='CCW';
 $m->ApplyChanges();
 $x=json_decode($m->values['PlantSchemaData'],true,512,JSON_THROW_ON_ERROR);
@@ -66,10 +66,10 @@ schemaModuleCheck($m->timers['PlantSchemaTimer']['Interval']===10000,'explicit n
 $m->properties['PlantSchemaLiveInterval']=5;$m->ApplyChanges();
 schemaModuleCheck($m->timers['MonitorTimer']['Interval']===0&&$m->timers['AnalysisTimer']['Interval']===0,'existing timers unchanged');
 schemaModuleCheck($m->presentations['PlantSchema']['PRESENTATION']===VARIABLE_PRESENTATION_WEB_CONTENT,'real webcontent status variable');
-schemaModuleCheck($x['Signals']['s4']['ID']===46944&&$x['Signals']['a1']['ID']===38944&&$x['Signals']['s4']['Fresh'],'known install identity verified');
+schemaModuleCheck($x['Signals']['s4']['ID']===92002&&$x['Signals']['a1']['ID']===92022&&$x['Signals']['s4']['Fresh'],'known install identity verified');
 schemaModuleCheck($x['Animation']['a1']==='running ccw'&&$x['Animation']['bal_flow']===''&&$x['Animation']['p2']==='running cw','symbolic reverse pump and measured zero behavior');
-schemaModuleCheck($x['Signals']['p8']['State']==='MissingSource','unmapped P8 never faked');
-$instances[77777]=['InstanceStatus'=>102,'ConnectionID'=>0,'FixtureGateway'=>27526];
+schemaModuleCheck($x['Signals']['p8']['State']==='IndependentProgram','independent recirculation never faked');
+$instances[77777]=['InstanceStatus'=>102,'ConnectionID'=>0,'FixtureGateway'=>91005];
 $objects[77777]=['ParentID'=>0,'ObjectName'=>'Fixture Danfoss'];
 $objects[77778]=['ParentID'=>77777,'ObjectName'=>'Signals','ObjectIdent'=>'PlantSignals'];
 $objects[77779]=['ParentID'=>77777,'ObjectName'=>'Consumption','ObjectIdent'=>'ConsumptionReport'];
@@ -85,11 +85,11 @@ schemaModuleCheck($x['Signals']['ww_target']['Kind']==='DanfossReport'&&$x['Sign
 $instances[77777]['FixtureGateway']=9999;$m->RefreshPlantSchema();$x=json_decode($m->values['PlantSchemaData'],true,512,JSON_THROW_ON_ERROR);
 schemaModuleCheck(!$x['Signals']['ww_target']['Fresh']&&!$x['Signals']['consumption_today']['Fresh'],'other gateway does not match');
 
-$m->writes=[];$objects[38944]['ObjectName']='Changed identity';$m->RefreshPlantSchema();
+$m->writes=[];$objects[92022]['ObjectName']='Changed identity';$m->RefreshPlantSchema();
 $x=json_decode($m->values['PlantSchemaData'],true,512,JSON_THROW_ON_ERROR);
 schemaModuleCheck($x['Signals']['a1']['State']==='IdentityReview'&&$x['Animation']['a1']==='unknown ccw','renamed source no longer trusted');
 schemaModuleCheck(array_unique($m->writes)===['PlantSchema','PlantSchemaData'],'timer updates only own schema variables');
-$m->properties['PlantSchemaOverrides']='[{"Signal":"a1","VariableID":38944}]';$m->RefreshPlantSchema();
+$m->properties['PlantSchemaOverrides']='[{"Signal":"a1","VariableID":92022}]';$m->RefreshPlantSchema();
 $x=json_decode($m->values['PlantSchemaData'],true,512,JSON_THROW_ON_ERROR);
 schemaModuleCheck($x['Signals']['a1']['Kind']==='Manual'&&$x['Animation']['a1']==='running ccw','explicit manual override works');
 $m->properties['PlantSchemaEnabled']=false;$m->ApplyChanges();

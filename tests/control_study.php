@@ -6,9 +6,9 @@ require_once __DIR__.'/../libs/PlantInventory.php';
 require_once __DIR__.'/../libs/AFDArchive.php';
 function cs(bool $condition,string $message):void {if(!$condition)throw new RuntimeException($message);}
 $s=static fn($id,$v,$t=100)=>['ID'=>$id,'Fresh'=>true,'Value'=>$v,'Updated'=>$t];
-$x=IPSAHControlStudy::live(['HeatingSendTarget'=>$s(100,0)],['s4_target'=>$s(101,38.1),'s3_target'=>$s(102,10)]);
+$x=IPSAHControlStudy::live(['HeatingSendTarget'=>$s(100,0)],['s4_target'=>$s(101,38.1),'s3_target'=>$s(102,10)],['Date'=>'2026-01-01','Values'=>['DHWSendTarget'=>1]]);
 cs($x['TargetGapObserved']&&$x['FloorMinusMasterK']===28.1&&$x['HeatingSendOffLive'],'fresh target discrepancy');
-cs($x['Settings']['DHWSendTarget']['LiveValue']===null&&$x['Settings']['DHWSendTarget']['SnapshotValue']===1,'snapshot not used as live');
+cs($x['Settings']['DHWSendTarget']['LiveValue']===null&&$x['Settings']['DHWSendTarget']['SnapshotValue']===1.0,'snapshot not used as live');
 $x=IPSAHControlStudy::live([],['s4_target'=>$s(101,38,100),'s3_target'=>$s(102,10,250)]);
 cs($x['FloorMinusMasterK']===null&&$x['HeatingSendOffLive']===null,'time mismatch has no gap claim');
 $seg=static fn($a,$b,$v)=>['A'=>$a,'B'=>$b,'V'=>(float)$v];
@@ -22,7 +22,7 @@ $tz=new DateTimeZone('Europe/Vienna');$start=(new DateTimeImmutable('2026-12-24 
 $x=IPSAHControlStudy::storage(['store_top'=>[0=>40,1=>41],'solar_flow'=>[0=>0.0],'p5'=>[0=>1.0]],[],$start,$tz);
 $g=$x['Stores']['store_top']['Groups']['SolarNull/P5Ein'];
 cs($g['RisePairs']===1&&$g['StationEnergyKWh']===null&&!$x['AttributionConfirmed'],'night context without invented kWh');
-$x=IPSAHPlantInventory::stbExposure([$seg(0,30,51),$seg(30,60,52),$seg(70,80,51)],0,100);
+$x=IPSAHPlantInventory::stbExposure([$seg(0,30,51),$seg(30,60,52),$seg(70,80,51)],0,100,50.0);
 cs($x['EpisodeCount']===2&&$x['Episodes'][1]['PeakAt']===30&&$x['Episodes'][1]['DurationSeconds']===60&&!$x['TripConfirmed'],'STB episodes and gaps');
 $data=['snapshot_sequence'=>[],'fireRoomTemperature'=>[],'burnOffStateRaw'=>[]];
 foreach([11,28,29,33] as $i=>$phase){foreach(['snapshot_sequence'=>$i+1,'fireRoomTemperature'=>190-$i*10,'burnOffStateRaw'=>$phase] as $k=>$v)$data[$k][]=['TimeStamp'=>$start+$i*60,'Duration'=>60,'Value'=>$v];}

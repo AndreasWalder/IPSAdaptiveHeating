@@ -5,7 +5,6 @@ require_once __DIR__.'/ControlStudy.php';
 /** Read-only identification and normalization of optional Danfoss registers. */
 final class IPSAHPlantSignals
 {
-    public const GATEWAY=27526;
     public const MODBUS='{CB197E50-273D-4535-8C91-BB35273E3CA5}';
     public static function specs(): array
     {
@@ -27,13 +26,13 @@ final class IPSAHPlantSignals
     }
 
     /** Candidates are API snapshots of existing Modbus Address instances only. Never creates or modifies them. */
-    public static function resolve(array $candidates): array
+    public static function resolve(array $candidates,int $gateway=0): array
     {
         $out=[];
         foreach (self::specs() as $key=>[$pnu,$div,$lo,$hi,$role]) {
             $s=['PNU'=>$pnu,'ReadAddress'=>$pnu-1,'Role'=>$role,'Divisor'=>$div,'Low'=>$lo,'High'=>$hi,
                 'State'=>'MissingSource','ID'=>0,'InstanceID'=>0,'Multiplier'=>null,'WriteEnabled'=>false];
-            $found=array_values(array_filter($candidates,static fn($c)=>($c['Gateway']??0)===self::GATEWAY&&($c['Config']['ReadAddress']??null)===$pnu-1&&in_array($c['Config']['ReadFunctionCode']??null,[3,4],true)));
+            $found=array_values(array_filter($candidates,static fn($c)=>$gateway>1&&($c['Gateway']??0)===$gateway&&($c['Config']['ReadAddress']??null)===$pnu-1&&in_array($c['Config']['ReadFunctionCode']??null,[3,4],true)));
             if (count($found)>1) $s['State']='AmbiguousSource';
             elseif (count($found)===1) {
                 $c=$found[0];$cfg=$c['Config'];$s['InstanceID']=$c['InstanceID'];

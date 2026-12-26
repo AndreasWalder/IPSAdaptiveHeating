@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.34 · PC 1500, AFD-Zähleränderungen und schnellere Live-Visualisierung. Nur Analyse."
+      "caption": "V0.35 · Hydraulik, private Verteiler- und Gebäudedaten, Gesamtanalyse. Nur Analyse."
     },
     {
       "type": "SelectObject",
@@ -90,7 +90,17 @@
         },
         {
           "type": "Label",
-          "caption": "Ein gemeinsamer PC 1500 mit seitlichem Solarwärmetauscher; vorhandene UVR610-/Danfoss-Quellen werden für die bekannte Anlage automatisch zugeordnet. Fehlende Register werden nicht angelegt. Weiße Punkte = gemessen; gelbe Punkte = erwartet. Gestrichelte Anschlüsse sind funktional, nicht vor Ort verifiziert. Drehzahl und Drehrichtung sind symbolisch."
+          "caption": "Funktionsschema eines gemeinsamen Speichers mit Solarwärmetauscher. Weiße Punkte = gemessen; gelbe Punkte = erwartet; Pumpenrotation symbolisch. Quellen aus privater Anlagenkonfiguration. Keine Geräteaktionen."
+        },
+        {
+          "type": "ValidationTextBox",
+          "name": "PrivateInstallation",
+          "caption": "Private Anlagenkonfiguration (JSON; Quellen, Anlage, Wärmeverbund und Details; einmalig lokal importieren)"
+        },
+        {
+          "type": "ValidationTextBox",
+          "name": "PlantDetails",
+          "caption": "Private Anlagendetails (JSON Version 1: Verteiler, Kreisnummern, Längen, Gebäude, offene Fragen)"
         },
         {
           "type": "List",
@@ -233,7 +243,7 @@
                     "value": "p5"
                   },
                   {
-                    "caption": "P8 Trinkwasserzirkulationspumpe",
+                    "caption": "Altzuordnung P8 (ignoriert; Zirkulation eigenständig)",
                     "value": "p8"
                   },
                   {
@@ -306,21 +316,6 @@
           "type": "Select",
           "name": "PlantSchemaDirectionP5",
           "caption": "P5 Warmwasserladepumpe",
-          "options": [
-            {
-              "caption": "Im Uhrzeigersinn ↻",
-              "value": "CW"
-            },
-            {
-              "caption": "Gegen Uhrzeigersinn ↺",
-              "value": "CCW"
-            }
-          ]
-        },
-        {
-          "type": "Select",
-          "name": "PlantSchemaDirectionP8",
-          "caption": "P8 Zirkulationspumpe",
           "options": [
             {
               "caption": "Im Uhrzeigersinn ↻",

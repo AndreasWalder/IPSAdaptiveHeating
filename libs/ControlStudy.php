@@ -5,26 +5,26 @@ declare(strict_types=1);
 final class IPSAHControlStudy
 {
     public const CONFIG = [
-        'HeatingSendTarget'=>[11500,'Heizkreis sendet Sollwert',0,1,1,0],
-        'DHWSendTarget'=>[12500,'Warmwasser sendet Sollwert',0,1,1,1],
-        'MasterOffset'=>[15017,'Bedarfserhöhung (K)',0,20,3,5],
-        'DHWPriority'=>[15052,'Warmwasservorrang',0,1,null,1],
-        'M2Travel'=>[11186,'Motorlaufzeit M2 (s)',5,250,null,120],
-        'M1Travel'=>[15186,'Motorlaufzeit M1 (s)',5,250,null,75],
-        'M2Xp'=>[11184,'M2 Xp (K)',5,250,null,80],
-        'M2Tn'=>[11185,'M2 Tn (s)',1,999,null,30],
-        'M2Nz'=>[11187,'M2 Neutralzone (K)',1,9,null,3]
+        'HeatingSendTarget'=>[11500,'Heizkreis sendet Sollwert',0,1,1,null],
+        'DHWSendTarget'=>[12500,'Warmwasser sendet Sollwert',0,1,1,null],
+        'MasterOffset'=>[15017,'Bedarfserhöhung (K)',0,20,3,null],
+        'DHWPriority'=>[15052,'Warmwasservorrang',0,1,null,null],
+        'M2Travel'=>[11186,'Motorlaufzeit M2 (s)',5,250,null,null],
+        'M1Travel'=>[15186,'Motorlaufzeit M1 (s)',5,250,null,null],
+        'M2Xp'=>[11184,'M2 Xp (K)',5,250,null,null],
+        'M2Tn'=>[11185,'M2 Tn (s)',1,999,null,null],
+        'M2Nz'=>[11187,'M2 Neutralzone (K)',1,9,null,null]
     ];
 
-    public static function live(array $signals,array $schema): array
+    public static function live(array $signals,array $schema,array $site=[]): array
     {
         $fresh=static fn(array $s)=>!empty($s['Fresh'])&&is_numeric($s['Value']??null)&&is_finite((float)$s['Value'])?(float)$s['Value']:null;
         $settings=[];
         foreach (self::CONFIG as $key=>[$pnu,$label,$lo,$hi,$reference,$snapshot]) {
-            $s=$signals[$key]??[];$v=$fresh($s);
+            $s=$signals[$key]??[];$v=$fresh($s);$snapshot=is_numeric($site['Values'][$key]??null)?(float)$site['Values'][$key]:null;
             $settings[$key]=['PNU'=>$pnu,'Label'=>$label,'LiveValue'=>$v,'SourceID'=>$s['ID']??0,'Updated'=>$s['Updated']??null,
-                'SnapshotValue'=>$snapshot,'SnapshotDate'=>'2026-12-24','ManufacturerReference'=>$reference,
-                'MatchesSnapshot'=>$v===null?null:abs($v-$snapshot)<0.001,'MatchesReference'=>$v===null||$reference===null?null:abs($v-$reference)<0.001];
+                'SnapshotValue'=>$snapshot,'SnapshotDate'=>$site['Date']??null,'ManufacturerReference'=>$reference,
+                'MatchesSnapshot'=>$v===null||$snapshot===null?null:abs($v-$snapshot)<0.001,'MatchesReference'=>$v===null||$reference===null?null:abs($v-$reference)<0.001];
         }
         $a=$schema['s4_target']??[];$b=$schema['s3_target']??[];$floor=$fresh($a);$master=$fresh($b);
         $delta=$floor!==null&&$master!==null&&isset($a['Updated'],$b['Updated'])&&abs($a['Updated']-$b['Updated'])<=120

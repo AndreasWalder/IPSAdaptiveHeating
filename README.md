@@ -1,4 +1,4 @@
-# IPSAdaptiveHeating 0.34 (Build 35)
+# IPSAdaptiveHeating 0.35 (Build 36)
 
 Lokale Heizungsanalyse für IP-Symcon ab 8.1. Die bestehende KNX-Grundregelung bleibt unverändert. Dieses Projekt liest Messwerte, erstellt Wochenplanentwürfe und diagnostische Empfehlungen, steuert aber keine Heizungsaktoren, Pumpen, Mischer oder Wärmeerzeuger an.
 
@@ -19,8 +19,21 @@ Lokale Heizungsanalyse für IP-Symcon ab 8.1. Die bestehende KNX-Grundregelung b
 - HTML-Raumübersicht, Live-Schema, Gesamtanalyse als verlustfreies JSON mit Größenbegrenzung und separate kompakte AFD-Brücke.
 - Keine API-Aufrufe, keine KI-Kosten, keine Fremdvariablen-Schreibzugriffe.
 
+## Neu in Version 0.35
+
+- Hydraulik mit drei gezeichneten Kollektorfeldern, durchgängigen orthogonalen Leitungen, einem gemeinsamen Speicher und getrennten Trinkwasser-/Heizwasser-/Solarpfaden.
+- Trinkwasserzirkulation mit eigenem Programm: kein P8-Laufstatus. Das ECA32-Relais bleibt ein separat zu prüfender Ausgang.
+- Optionale private Anlagendetails (JSON) in der Instanz: Heizkreisnummern, Verteiler, Kanäle, Rohrlängen, Reserve, Raumhöhen, Kontext und offene Fragen. Keine privaten Bestandsdaten im Modulcode.
+- Gesamtanalyse: `Analysis.PlantDetails`, inklusive Kreis-/Raumgruppen, bekannter Rohrlängen, nicht zugeordneter Räume, Kandidaten für Stellgrößen-IDs und näherungsweiser Planvolumina; Zusammenfassung in `Summary`. Das bestehende Wärmeverbundmodell bleibt erhalten.
+- Keine Aktorsteuerung, keine Annahme eines gemessenen Kreisflusses und keine Änderung von Sicherheitsgrenzen.
+
+Vor dem Update die lokale Anlagenkonfiguration sichern. Nach Update einmalig den privaten JSON-Datensatz in **Private Anlagenkonfiguration (JSON)** einfügen (oder lokal als config/Anlagenkonfiguration.private.json speichern). Explizite bestehende Wärmeverbund- und Anlagendetails-Einstellungen haben Vorrang. Die aktuelle öffentliche Modulstruktur enthält keine private Anlagenkonfiguration.
+
+- SVG/SMIL-Pumpenrotation, laufende Flusspunkte, Zustandsanzeige der Solarventile und M1/M2-Zeiger mit Übergang nur bei tatsächlich veränderter Regler-Schätzung. Alternative CSS-Animation und statischer Modus. Speicherfarben folgen den Fühlerwerten.
+- [Private Anlagenkonfiguration und Hydraulik](docs/Anlagendokumentation.md).
+
 ## Neu in Version 0.34
-- Ein gemeinsamer PC 1500 (1490 l laut Produktunterlage), hygienischer Trinkwasser-Wärmetauscher und seitlicher Solar-Sphärentauscher; unbestätigte Anschlüsse bleiben gestrichelt.
+- Ein gemeinsamer konfigurierter Schichtspeicher, hygienischer Trinkwasser-Wärmetauscher und seitlicher Solar-Sphärentauscher; unbestätigte Anschlüsse bleiben gestrichelt.
 - AFD-Betriebszähler als unabhängige Archivbeobachtung; Zähleränderungen sind keine nachgewiesenen vollständigen Abbrände. Phasenfragmente bleiben Diagnose, nicht Heizstartzählung.
 - Live-Anlagenschema: 5 Sekunden Standard auch bei bestehenden Installationen (neues Intervallfeld; 5–60 s), AFD-Status aus lokalen MQTT-Variablen alle 5 Sekunden; keine Änderung der ESP32-Abfrage. Kleines Zählerarchiv bei Änderung (frühestens nach 60 s), ansonsten alle 15 Minuten; historische Phasenauswertung weiterhin separat. Keine Geräteaktionen.
 
