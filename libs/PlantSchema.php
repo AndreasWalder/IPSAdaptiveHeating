@@ -241,7 +241,7 @@ final class IPSAHPlantSchema
         $html=strtr($template,$tokens);
         $html=str_replace('<div class="ha-legend">',IPSAHPlantInventory::render($state['InstallationEvidence']??[], $state['InstallationLive']??[]).'<div class="ha-legend">',$html);
         if (($state['AnimationMode']??'SVG')==='SVG') {
-            $html=preg_replace_callback('/<g data-class="([a-z0-9_]+)" class="(measured|expected)">((?:(?!</g>).)*?)<path([^>]*class="pulse"[^>]*)\/>/s',static function($m) {
+            $html=preg_replace_callback('/<g data-class="([a-z0-9_]+)" class="(measured|expected)">((?:(?!<\/g>).)*?)<path([^>]*class="pulse"[^>]*)\/>/s',static function($m) {
                 $duration=$m[2]==='measured'?'0.85s':'1.4s';
                 return '<g data-class="'.$m[1].'" class="'.$m[2].'">'.$m[3].'<path'.$m[4].'><animate attributeName="stroke-dashoffset" from="0" to="-24" dur="'.$duration.'" repeatCount="indefinite"/></path>';
             },$html)??$html;
