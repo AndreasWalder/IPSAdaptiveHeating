@@ -250,7 +250,7 @@ final class IPSAHHafnertecAFD
         $at=static fn($ts)=>is_int($ts)&&$ts>0?date('d.m. H:i',$ts):'Noch nicht beobachtet';
         $phase=$valid?($m['burnOffState']??'Unbekannt'):'Keine aktuellen Daten';
         $metrics=['Feuerraum'=>$fmt('fireRoomTemperature','°C'),'Abbrandstatus'=>$phase,'Letztes beobachtetes Einheizen'=>$at(max((int)($h['LastIgnition']??0),(int)($s['ArchiveHistory']['LastIgnition']??0))),
-            'Heute beobachtete Heizstarts'=>(string)($h['ObservedIgnitionsToday']??'–'),'Betriebszyklen'=>$fmt('operationCycles','',0),
+            'Live erkannte Phasenstarts'=>(string)($h['ObservedIgnitionsToday']??'–'),'Betriebszyklen'=>$fmt('operationCycles','',0),
             'Max. Feuerraum (AFD)'=>$fmt('maxFireRoomTemperature','°C'),'Max. Platine'=>$fmt('maxBoardTemperature','°C'),'Versorgung'=>$fmt('batteryPackVoltage','V',3)];
         $html='<div class="ha-panel" style="margin:12px 0;background:#fff;border:1px solid #dce4eb;border-radius:13px;padding:16px;color:#172e3e;font-family:system-ui"><div style="display:flex;align-items:center;gap:12px"><span aria-hidden="true" style="font-size:30px">'.($valid&&in_array($m['burnOffPhase']??'',['ignition','burning','glow'],true)?'🔥':'○').'</span><div><h2 style="margin:0">Kachelofen · Hafnertec AFD</h2><small>'.$esc($valid?'AFD-Messung aktuell':'AFD nicht aktuell').' · nur lesend</small></div></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-top:12px">';
         foreach ($metrics as $label=>$value) $html.='<div style="padding:10px;border:1px solid #e1e9ee;border-radius:9px;background:#f7f9fa"><small>'.$esc($label).'</small><strong style="display:block;font-size:19px">'.$esc($value).'</strong></div>';
@@ -271,16 +271,22 @@ final class IPSAHHafnertecAFD
             $html.='</details>';
         }
         $archive=$s['ArchiveHistory']??[];
-        if ($archive) {
+        $cycles=$s['CounterHistory']??$archive['CycleCounter']??[];
+        if ($archive||$cycles) {
             $num=static fn($v,$digits=1)=>$v===null?'–':number_format((float)$v,$digits,',','.');
-            $html.='<section style="margin-top:16px;border-top:1px solid #dce4eb;padding-top:12px"><h3 style="margin:0 0 8px">Beobachtete Abbrände im Archiv</h3><small>Archivstand: '.$esc($archive['ArchiveAt']??'–').' · Abdeckung '.$num($archive['CoveragePercent']??null).'%</small><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:10px 0">';
+            $html.='<section style="margin-top:16px;border-top:1px solid #dce4eb;padding-top:12px"><h3 style="margin:0 0 8px">Abbrandarchiv · Betriebszähler &amp; Phasen</h3><small>Zählerstand Archiv: '.$esc($cycles['ArchiveAt']??$archive['ArchiveAt']??'–').' · Phasenarchiv: '.$esc($archive['ArchiveAt']??'–').' · Phasenabdeckung '.$num($archive['CoveragePercent']??null).'%</small><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:10px 0">';
             foreach (['Day'=>'Heute','Week'=>'Diese Kalenderwoche','Month'=>'Dieser Monat'] as $key=>$label) {
-                $period=$archive[$key]??[];
-                $html.='<div style="padding:8px;background:#fff4e8;border-radius:8px"><small>'.$esc($label).'</small><strong style="display:block;font-size:21px">'.$esc($period['ObservedStarts']??'–').'</strong><small>Starts · '.$num($period['CoveragePercent']??null).'% belegt</small></div>';
+                $period=$archive[$key]??[];$cp=$cycles[$key]??[];
+                $html.='<div style="padding:8px;background:#fff4e8;border-radius:8px"><small>'.$esc($label).'</small><strong style="display:block;font-size:21px">'.$esc($cp['ObservedIncrements']??'–').'</strong><small>Zählerschritte beobachtet</small><br><small>'.$esc($period['ObservedStarts']??'–').' Phasenstarts · '.$num($period['CoveragePercent']??null).'% Abdeckung</small></div>';
             }
-            $html.='</div><p>Letzter archivisch beobachteter Start: <b>'.$esc($at($archive['LastIgnition']??null)).'</b> · Ende: '.$esc($at($archive['LastEnd']??null)).'</p>';
+            $html.='</div>';
+            $latest=$cycles['Total']['LatestIncreaseAt']??null;
+            $html.='<p>Letzte Zählererhöhung: <b>'.$esc($at($latest)).'</b> · Zählersprünge: '.$esc($cycles['Total']['JumpEvents']??'–').' · Rücksetzungen: '.$esc($cycles['Total']['ResetEvents']??'–').'</p>';
+            if ($valid&&isset($m['operationCycles'],$cycles['LastValue'])&&$m['operationCycles']>$cycles['LastValue'])
+                $html.='<p><b>Live seit letztem Archivwert: +'.$esc($m['operationCycles']-$cycles['LastValue']).' Zählerschritte</b> (nicht zusätzlich zu den historischen Perioden addiert).</p>';
+            $html.='<p>Der Betriebszähler ist kein verifizierter Start-/Endzeitpunkt. '.$esc($cycles['Detail']??'Zählerarchiv noch nicht verfügbar.').'</p><p>Letzter archivisch beobachteter Start: <b>'.$esc($at($archive['LastIgnition']??null)).'</b> · Ende: '.$esc($at($archive['LastEnd']??null)).'</p>';
             if (isset($archive['PartialObservationCount'])) {
-                $html.='<details><summary>Teilbeobachtungen ohne gesicherten Start: '.$esc($archive['PartialObservationCount']).'</summary>';
+                $html.='<details><summary>Rohfragmente (keine Abbrände): '.$esc($archive['PartialObservationCount']).'</summary>';
                 foreach(array_slice($archive['PartialObservations']??[],0,12) as $f)
                     $html.='<div>'.$esc($at($f['FirstObservedAt'])).' – '.$esc($at($f['LastObservedAt'])).' · '.$esc(implode(', ',$f['Phases'])).' · Spitze '.$num($f['PeakC']).' °C</div>';
                 foreach ($archive['PartialRoomResponse']??[] as $f) {
@@ -290,12 +296,12 @@ final class IPSAHHafnertecAFD
                 }
                 $html.='<p>Keine zusätzlichen Heizstarts: mehrere Fragmente können zum selben Abbrand gehören.</p></details>';
             }
-            if (!empty($archive['Daily'])) {
-                $html.='<div style="display:flex;align-items:end;gap:4px;overflow-x:auto;min-height:80px" aria-label="Beobachtete Heizstarts der letzten Tage">';
-                $days=array_slice($archive['Daily'],-14);$max=max(1,...array_map(static fn($v)=>(int)($v['ObservedStarts']??0),$days));
+            if (!empty($cycles['Daily'])) {
+                $html.='<div style="display:flex;align-items:end;gap:4px;overflow-x:auto;min-height:80px" aria-label="Beobachtete Zählerschritte der letzten Tage">';
+                $days=array_slice($cycles['Daily'],-14);$max=max(1,...array_map(static fn($v)=>(int)($v['ObservedIncrements']??0),$days));
                 foreach ($days as $day) {
-                    $count=$day['ObservedStarts']??null;$height=$count===null?4:max(3,round(46*$count/$max));
-                    $html.='<div style="min-width:30px;text-align:center" title="'.$esc($day['Date'].' · '.($count??'nicht belegt').' Starts · '.$num($day['CoveragePercent']).'% Abdeckung').'"><small>'.$esc($count??'–').'</small><div style="height:'.$esc($height).'px;background:'.($count===null?'#c2cbd1':'#d78336').';border-radius:3px"></div><small>'.$esc(substr($day['Date'],8,2)).'.</small></div>';
+                    $count=$day['ObservedIncrements']??null;$height=$count===null?4:max(3,round(46*$count/$max));
+                    $html.='<div style="min-width:30px;text-align:center" title="'.$esc($day['Date'].' · '.($count??'nicht belegt').' Zählerschritte').'"><small>'.$esc($count??'–').'</small><div style="height:'.$esc($height).'px;background:'.($count===null?'#c2cbd1':'#d78336').';border-radius:3px"></div><small>'.$esc(substr($day['Date'],8,2)).'.</small></div>';
                 }
                 $html.='</div>';
             }

@@ -35,7 +35,7 @@ final class IPSAHAFDArchive
         foreach ($profiles as $p) if (isset($relations[$p['Room']??'']))
             $rooms[$p['Room']]=(int)($p['SensorID']??0);
         ksort($rooms);
-        return hash('sha256',serialize(['v33',$afd['SourceID']??0,$afd['ArchiveRecommendation']??[],$afd['SourceIDs']??[],
+        return hash('sha256',serialize(['v34',$afd['SourceID']??0,$afd['ArchiveRecommendation']??[],$afd['SourceIDs']??[],
             $afd['Meta']['version']??null,$afd['Meta']['pollIntervalSeconds']??null,$rooms,$relations,$context]));
     }
 
@@ -46,6 +46,7 @@ final class IPSAHAFDArchive
     {
         $result=[];
         foreach ($afd['ArchiveRecommendation']??[] as $key=>$id) {
+            if ($key==='operationCycles'&&(int)$id!==(int)($afd['ArchiveSourceIDs']['operationCycles']??0)) continue;
             $log=$check((int)$id);
             $result[$key]=$log+['RecommendedID'=>(int)$id,'Required'=>in_array($key,self::REQUIRED,true),'Source'=>'recommended'];
             if (in_array($key,['fireRoomTemperature','burnOffStateRaw'],true)&&$log['State']!=='Enabled') {
@@ -63,7 +64,7 @@ final class IPSAHAFDArchive
     public static function readHistories(array $sources,callable $load): array
     {
         $data=[];
-        foreach (self::REQUIRED as $key) {
+        foreach (array_merge(self::REQUIRED,['operationCycles']) as $key) {
             $log=$sources[$key]??[];
             if (($log['State']??null)!=='Enabled') continue;
             try {
@@ -113,6 +114,61 @@ final class IPSAHAFDArchive
     private static function date(int $ts,DateTimeZone $tz): DateTimeImmutable
     { return (new DateTimeImmutable('@'.$ts))->setTimezone($tz); }
 
+    /** Monotonic counter observations, independent of phase reconstruction.
+     * Timestamp is receipt of a changed counter, not ignition. Jumps and resets
+     * are explicit; no allocation of cycles to intervening unobserved days.
+     */
+    public static function cycleCounter(array $rows,int $start,int $end,DateTimeZone $tz): array
+    {
+        $points=[];
+        foreach ($rows as $r) {
+            $t=(int)($r['TimeStamp']??0);$v=$r['Value']??null;
+            if ($t<=0||$t>$end) continue;
+            $value=is_numeric($v)&&is_finite((float)$v)&&$v>=0&&$v<=2147483647&&(float)(int)$v===(float)$v?(int)$v:null;
+            if (isset($points[$t])&&$points[$t]['Value']!==$value) $value=null;
+            $points[$t]=['Value'=>$value,'Until'=>$t+max(0,(int)($r['Duration']??0))];
+        }
+        ksort($points);$previous=null;$events=[];$intervals=[];$last=null;
+        foreach ($points as $t=>$p) {
+            $v=$p['Value'];
+            if ($v===null) {$previous=null;$last=null;continue;}
+            if ($previous!==null&&$t>$previous['At']) {
+                // A valid held counter value is evidence until the recorded duration ends.
+                $a=max($start,$previous['At']);$b=min($end,$previous['Until'],$t);
+                if ($b>$a) $intervals[]=['A'=>$a,'B'=>$b];
+                if ($v!==$previous['Value']&&$t>=$start) $events[]=['At'=>$t,'PreviousAt'=>$previous['At'],'Delta'=>$v-$previous['Value']];
+            }
+            $previous=['At'=>$t,'Value'=>$v,'Until'=>$p['Until']];$last=$previous;
+        }
+        if ($last!==null) {
+            $a=max($start,$last['At']);$b=min($end,$last['Until']);
+            if ($b>$a) $intervals[]=['A'=>$a,'B'=>$b];
+        }
+        $period=static function(int $a,int $b) use($events,$intervals): array {
+            $n=0;$single=0;$jumps=0;$resets=0;$seconds=0;$lastAt=null;
+            foreach ($intervals as $i) $seconds+=max(0,min($b,$i['B'])-max($a,$i['A']));
+            foreach ($events as $e) {
+                if ($e['At']<$a||$e['At']>$b) continue;
+                $d=$e['Delta'];
+                if ($d>0) {$n+=$d;$lastAt=$e['At'];if($d===1)$single++;else $jumps++;}
+                else $resets++;
+            }
+            return ['ObservedIncrements'=>$seconds||$n||$resets?$n:null,'SingleIncrementEvents'=>$single,'JumpEvents'=>$jumps,'ResetEvents'=>$resets,
+                'CounterCoveredSeconds'=>$seconds,'LatestIncreaseAt'=>$lastAt,'ExactBurnCountConfirmed'=>false];
+        };
+        $today=self::date($end,$tz)->setTime(0,0);
+        $daily=[];
+        for ($d=self::date($start,$tz)->setTime(0,0);$d->getTimestamp()<=$end;$d=$d->modify('+1 day')) {
+            // Period excludes next midnight, so a change belongs to only one calendar day.
+            $daily[]=['Date'=>$d->format('Y-m-d')]+$period($d->getTimestamp(),min($end,$d->modify('+1 day')->getTimestamp()-1));
+        }
+        return ['State'=>$points&&$last!==null?'Observed':'Unavailable','LastValue'=>$last['Value']??null,'LastValueAt'=>$last['At']??null,
+            'Day'=>$period($today->getTimestamp(),$end),'Week'=>$period($today->modify('monday this week')->getTimestamp(),$end),
+            'Month'=>$period($today->modify('first day of this month')->getTimestamp(),$end),'Daily'=>$daily,
+            'Total'=>$period($start,$end),'Events'=>array_slice(array_reverse($events),0,24),
+            'Detail'=>'Änderungen des AFD-Betriebszählers zum Empfangszeitpunkt; keine bestätigten Heizstarts, keine exakten Abbrandzeiten. Sprünge über mehrere Zählerschritte und Rücksetzungen werden separat ausgewiesen.'];
+    }
+
     /**
      * Sequence changes identify actual new captured frames, not repeated heartbeat values.
      * Validity and lastAttemptOk at the settled snapshot are mandatory. Sequence skips,
@@ -124,7 +180,7 @@ final class IPSAHAFDArchive
         $base=['State'=>'Unavailable','Start'=>$start,'End'=>$end,'PollIntervalSeconds'=>$poll,'WriteEnabled'=>false,
             'ObservedStarts'=>null,'ObservedCompleted'=>null,'LastIgnition'=>null,'LastEnd'=>null,'LastEpisode'=>null,
             'PartialObservationCount'=>null,'PartialObservations'=>[],'PartialRoomResponse'=>[],'LatestActiveObservation'=>null,'AcceptedSamples'=>0,'RejectedSamples'=>0,'ContinuousSeconds'=>0,'CoveragePercent'=>0.0,
-            'Day'=>null,'Week'=>null,'Month'=>null,'Daily'=>[],'Episodes'=>[],'ResponseSummary'=>[],'EpisodeDisplayLimit'=>self::MAX_EPISODES,
+            'CycleCounter'=>self::cycleCounter($data['operationCycles']??[],$start,$end,$tz),'Day'=>null,'Week'=>null,'Month'=>null,'Daily'=>[],'Episodes'=>[],'ResponseSummary'=>[],'EpisodeDisplayLimit'=>self::MAX_EPISODES,
             'AttributionConfirmed'=>false,'SavingsConfirmed'=>false,
             'Detail'=>'Nur beobachtete, fortlaufende AFD-Sequenzen mit gültigem Status; Lücken werden nicht aufgefüllt. Teilbeobachtungen sind keine zusätzlichen Heizstarts und können zum gleichen Abbrand gehören.'];
         if ($end<=$start||$poll<60||$poll>3600||array_diff(self::REQUIRED,array_keys($data))) return $base+['MissingSeries'=>array_values(array_diff(self::REQUIRED,array_keys($data)))];

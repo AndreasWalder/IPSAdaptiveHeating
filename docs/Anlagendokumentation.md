@@ -23,13 +23,15 @@ flowchart TB
     RET --> M2
     RET --> HX
     DIST -.-> P5["P5? Speicherladezweig"]
-    P5 -.-> WW["Warmwasserspeicher · S10 / S2?"]
+    P5 -.-> WW["PC 1500 · Schichtspeicher 1490 l · S10 Lage offen"]
     WW -.-> RET
-    WW -.-> CIRC["Grundfos COMFORT · P8? Zirkulation"]
-    CIRC -.-> WW
+    WW --- COIL["Trinkwasser-Wärmetauscher (getrenntes Medium)"]
+    COIL -.-> CIRC["Grundfos COMFORT · P8? Zirkulation"]
+    CIRC -.-> COIL
     BO["Solar Balkon"] --> A1["A1 Pumpenausgang"]
     ROOF["Solar Dach Ost / West"] --> A2["A2 / A3 / A4 Ausgänge"]
-    A1 --> SOL["Separater Solarspeicher · UVR oben/mittig/unten"]
+    A1 --> SOL["Solar-Sphärentauscher am PC 1500"]
+    SOL -.-> WW
     A2 --> SOL
     SOL -->|"Solar-Rücklauf"| BO
     SOL -->|"Solar-Rücklauf"| ROOF
@@ -37,7 +39,7 @@ flowchart TB
     ROOM -.-> WINT["Wintergarten (offener Durchgang Küche)"]
 ```
 
-Die gestrichelten hydraulischen Verbindungen sind nur funktional angenommen; Solar- und Warmwasserspeicher sind zwei separate Einheiten. Eine mögliche hydraulische Kopplung der beiden Speicher und der genaue S5-Einbauort sind nicht verifiziert und werden nicht eingezeichnet. Der Kachelofen ist als Raumwärmequelle berücksichtigt, nicht als bestätigt wasserführender Wärmeerzeuger.
+Die gestrichelten hydraulischen Verbindungen sind nur funktional angenommen; Es gibt nur einen gemeinsamen Pro-Clean PC 1500 mit 1490 l (Herstellerangabe), integriertem Trinkwasser-Wärmetauscher und seitlichem Solar-Sphärentauscher, keinen zweiten Pufferspeicher. Genaue Anschlusspositionen und der S5-Einbauort sind nicht verifiziert. Der Kachelofen ist als Raumwärmequelle berücksichtigt, nicht als bestätigt wasserführender Wärmeerzeuger.
 
 ## Steuerung und historischer Umbau
 
@@ -71,7 +73,7 @@ Altplan: Pt1000-Fühler; Pumpengruppen P1–P4/PB1, Stellglieder M1–M4; M-Bus-
 | S6 | FBH-Rücklauf | Regler zeigt keinen Istwert; unbrauchbare Quelle ausgeschlossen |
 | SONOMETER 1100 | Wärmezähler Gesamtstation | Modell und Seriennummer mit Leanheat übereinstimmend |
 | Solar | UVR610/C.M.I., drei Kollektorfelder, zwei Pumpen- und zwei Ventilausgänge | Bestandsdaten; kein bestätigter mechanischer Lauf |
-| Speicher | Separate Warmwasser-/Solarspeicher; fünf sichtbare Fühler am großen Speicher | Foto / Eigentümer; Zuordnung der Fühler, Modell und Volumen offen |
+| Speicher | Ein Pro-Clean PC 1500 mit Solar-Sphärentauscher; fünf sichtbare Fühler | Eigentümer / Produktunterlage; Zuordnung und Messhöhen offen |
 | Kachelofen | Hafnertec AFD per ESP32/MQTT, Wärmeverbund EG | Messdaten und Eigentümerangaben |
 
 Die Beschriftung „S3“ am großen Speicher darf nicht mit ECL S3 gleichgesetzt werden; der Regler des fotografierten Fühlers ist nicht eindeutig festgestellt. Die visuellen Hinweise „Heizung“ und „Solar“ dokumentieren weitere Messstellen, ohne ihnen automatisch eine Variable zuzuweisen.
@@ -112,18 +114,18 @@ Der ECL-Konfigurationssnapshot vom 20.12.2026 enthält ein FBH-Vorlauf-Sollmaxim
 
 ## Speicheranalyse
 
-Die WebFront zeigt die getrennten Speicher, die drei vorhandenen UVR-Schichtmessungen und den Warmwasserwert S10. Zeitlich vergleichbare Temperaturdifferenzen werden aus validierten Livequellen berechnet. Der Archivbericht erfasst Temperaturmittel, Bereich und Abdeckung für vorhandene identitätsgeprüfte Quellen, stündlich gepaarte Schichtung, nicht-monotone Schichtung, Anstiege und nächtliche Temperaturänderungen. Nacht ist 22–05 Uhr; aufeinanderfolgende Stundenmittel mit jeweils mindestens 90 % Archivabdeckung, keine Interpolation über Lücken. Ein Temperaturanstieg ist kein bestätigter Ladezyklus; nächtliche Abkühlung kann auch durch Entnahme oder Durchmischung entstehen. Keine Berechnung von gespeicherter Wärme in kWh bis Volumen, Messstellenhöhen und hydraulischer Aufbau bekannt sind. Keine automatische Archivierung.
+Die WebFront zeigt den gemeinsamen Schichtspeicher, die drei vorhandenen UVR-Schichtmessungen und den Warmwasserwert S10. Zeitlich vergleichbare Temperaturdifferenzen werden aus validierten Livequellen berechnet. Der Archivbericht erfasst Temperaturmittel, Bereich und Abdeckung für vorhandene identitätsgeprüfte Quellen, stündlich gepaarte Schichtung, nicht-monotone Schichtung, Anstiege und nächtliche Temperaturänderungen. Nacht ist 22–05 Uhr; aufeinanderfolgende Stundenmittel mit jeweils mindestens 90 % Archivabdeckung, keine Interpolation über Lücken. Ein Temperaturanstieg ist kein bestätigter Ladezyklus; nächtliche Abkühlung kann auch durch Entnahme oder Durchmischung entstehen. Keine Berechnung von gespeicherter Wärme in kWh bis Messstellenhöhen und hydraulischer Aufbau bekannt sind. Keine automatische Archivierung.
 
 ## Visualisierung und Export
 
-- Anlagenschema – Live: tatsächliche Komponentenbezeichnungen, S4 nach P2, STB-Aufschrift, SONOMETER, getrennte Speicher, Übersicht zu offenen Zuordnungen. Animation zeigt gemessenen gemeinsamen Durchfluss (weiß) oder erwarteten Fluss bzw. EIN-Meldung (gelb); Drehrichtung/Drehzahl sind symbolisch.
+- Anlagenschema – Live: tatsächliche Komponentenbezeichnungen, S4 nach P2, STB-Aufschrift, SONOMETER, gemeinsamer Speicher mit seitlichem Solarwärmetauscher, Übersicht zu offenen Zuordnungen. Animation zeigt gemessenen gemeinsamen Durchfluss (weiß) oder erwarteten Fluss bzw. EIN-Meldung (gelb); Drehrichtung/Drehzahl sind symbolisch.
 - Gesamtanalyse: `Analysis.InstallationEvidence`, `Analysis.PlantVisualization.InstallationLive`, `Analysis.Danfoss.ExtendedAnalysis.STBLabelExposure`, `Analysis.StorageDiagnostics`.
 - Die v0.30 AFD-Abbrandhistorie, Abkühlung, Raumreaktionen, Lernfenster und M2/P5-Vergleiche bleiben erhalten. Die statische Inventardokumentation setzt keine Lernhistorie zurück.
 - Die Veröffentlichung enthält keine Anlagenfotos, privaten Netzwerkadressen, Kennwörter oder Zugriffsdaten. Geräte-IDs dienen der Kompatibilität der bestehenden Installation.
 
 ## Noch zu klären
 
-1. Typenschilder (Hersteller, Modell, Fassungsvermögen) beider Speicher; welche Einheit ist Warmwasser, welche Solar?
+1. Anschlusspositionen und genaue Schichtladung am PC 1500 bestätigen; [Produktunterlage](https://www.hsh-installateur.com/fileadmin/user_upload/Heizung_Klima_Energie/Sonnenenergie/Hygienische_Warmwasserbereitung/Pro-Clean_Schichtenspeicher.pdf).
 2. Fühler am großen Speicher zu ECL/UVR und den tatsächlichen Messhöhen zuordnen.
 3. Physische Lage und Funktion der Haupt- und Speicherladepumpe P1/P5; Grundfos-COMFORT-Steuerung und Statusquelle P8.
 4. Hydraulikplan der Übergabestation, Zuordnung der Armaturen und Fühler S3/S5 durch Fachbetrieb / vorhandene Originaldokumentation.
@@ -162,3 +164,9 @@ Der ECL-Export vom 24.12. enthält 831 Parameterdatensätze (828 unterschiedlich
 - Vorhandene Raumhistorie, Abkühlkurven und 6-h-Zählervergleich bleiben erhalten; kein Nachweis einer Fernwärmeeinsparung. Stattdessen werden belegte Vergleichsdaten mit Außen- und Archivkontext bereitgestellt.
 
 Das Live-Schema stellt die neuen Sollwerte und Parameter zusätzlich zum animierten Rohrnetz dar. Die vorhandene Animation bleibt abhängig von gültigen Pumpenmeldungen bzw. gemessenem gemeinsamen Durchfluss. Die Alexa-Brücke bleibt abwärtskompatibel.
+
+## Version 0.34 – gemeinsamer Speicher, Live-Zähler und Visualisierung
+
+- Betriebszähler `operationCycles`: zeitlich beobachtete Erhöhungen, Sprünge und Rücksetzungen getrennt; keine exakten Abbrandzeiten, keine Gleichsetzung mit rekonstruierten Phasenstarts. Archivfragmente nicht als Abbrände zählen. Kleines Zählerarchiv wird bei Änderung (frühestens nach 60 s) bzw. alle 15 Minuten aktualisiert; archivierte Phasen weiter über Gesamtanalyse.
+- `HafnertecAFD.CounterHistory` (leichte Zählerhistorie) und `HafnertecAFD.ArchiveHistory.CycleCounter` (Gesamtanalyse) ergänzen den bestehenden Vertrag.
+- Neues Live-Intervall standardmäßig 5 s; 5–60 s einstellbar. AFD-MQTT-Werte lokal alle 5 s lesen, keine zusätzlichen Abfragen am Ofen. SVG/CSS bleiben rein visuell.

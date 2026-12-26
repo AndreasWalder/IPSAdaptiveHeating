@@ -229,7 +229,7 @@ final class IPSAHPlantSchema
         $tokens['controls']='';
         return ['At'=>date(DATE_ATOM,$now),'ValidSignals'=>$available,'TotalSignals'=>count($specs),'Signals'=>$signals,
             'Animation'=>array_intersect_key($tokens,array_flip(array_merge(self::PUMPS,['pri_flow','sec_flow','fbh_flow','ww_flow','circ_flow','bal_flow','east_flow','west_flow','roof_flow','solar_common']))),
-            'Tokens'=>$tokens,'InstallationEvidence'=>IPSAHPlantInventory::evidence(),'InstallationLive'=>IPSAHPlantInventory::live($signals),'AnimationMode'=>$animationMode,'SeparateStores'=>true,'WriteEnabled'=>false,'RotationMeasured'=>false,'ReadIntervalSeconds'=>$interval];
+            'Tokens'=>$tokens,'InstallationEvidence'=>IPSAHPlantInventory::evidence(),'InstallationLive'=>IPSAHPlantInventory::live($signals),'AnimationMode'=>$animationMode,'SeparateStores'=>false,'Storage'=>IPSAHPlantInventory::evidence()['Stores'],'WriteEnabled'=>false,'RotationMeasured'=>false,'ReadIntervalSeconds'=>$interval];
     }
 
     public static function render(array $state): string
@@ -241,7 +241,7 @@ final class IPSAHPlantSchema
         $html=strtr($template,$tokens);
         $html=str_replace('<div class="ha-legend">',IPSAHPlantInventory::render($state['InstallationEvidence']??[], $state['InstallationLive']??[]).'<div class="ha-legend">',$html);
         if (($state['AnimationMode']??'SVG')==='SVG') {
-            $html=preg_replace_callback('/<g data-class="([a-z0-9_]+)" class="(measured|expected)">(.*?)<path([^>]*class="pulse"[^>]*)\/>/s',static function($m) {
+            $html=preg_replace_callback('/<g data-class="([a-z0-9_]+)" class="(measured|expected)">((?:(?!</g>).)*?)<path([^>]*class="pulse"[^>]*)\/>/s',static function($m) {
                 $duration=$m[2]==='measured'?'0.85s':'1.4s';
                 return '<g data-class="'.$m[1].'" class="'.$m[2].'">'.$m[3].'<path'.$m[4].'><animate attributeName="stroke-dashoffset" from="0" to="-24" dur="'.$duration.'" repeatCount="indefinite"/></path>';
             },$html)??$html;
@@ -278,7 +278,7 @@ final class IPSAHPlantSchema
         foreach ($state['Signals'] as $key=>$s) {
             $signals[$key]=array_intersect_key($s,array_fill_keys(['ID','Kind','Value','Unit','Updated','State','Fresh'],true));
         }
-        return ['At'=>$state['At'],'State'=>'LiveSnapshot','SeparateStores'=>true,'ValidSignals'=>$state['ValidSignals'],
+        return ['At'=>$state['At'],'State'=>'LiveSnapshot','SeparateStores'=>false,'Storage'=>IPSAHPlantInventory::evidence()['Stores'],'ValidSignals'=>$state['ValidSignals'],
             'TotalSignals'=>$state['TotalSignals'],'Signals'=>$signals,'Animation'=>$state['Animation'],
             'InstallationLive'=>$state['InstallationLive']??[],'ControlStudy'=>$state['ControlStudy']??[],
             'Detail'=>'Separat datierte Live-Momentaufnahme; keine Archivkorrelation und kein physischer Laufsensor.',

@@ -1179,7 +1179,11 @@
     "SolarRootID": 30381,
     "SolarRootName": "Solar Anlage",
     "GatewayID": 27526,
-    "SeparateStores": true,
+    "SeparateStores": false,
+    "StorageCount": 1,
+    "StorageModel": "Pro-Clean PC 1500",
+    "StorageVolumeLitres": 1490,
+    "SolarSideExchanger": true,
     "Sources": {
       "outside": {
         "ID": 43819,

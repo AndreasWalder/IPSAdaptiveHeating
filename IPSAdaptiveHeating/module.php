@@ -32,13 +32,15 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         $this->RegisterPropertyBoolean('AutoAnalysis',false);
         $this->RegisterPropertyBoolean('PlantSchemaEnabled',true);
         $this->RegisterPropertyString('PlantSchemaAnimationMode','SVG');
-        $this->RegisterPropertyInteger('PlantSchemaInterval',30);
+        $this->RegisterPropertyInteger('PlantSchemaInterval',30); // legacy setting
+        $this->RegisterPropertyInteger('PlantSchemaLiveInterval',5);
         $this->RegisterPropertyString('PlantSchemaOverrides','[]');
         $this->RegisterPropertyString('HeatTopology','');
         $this->RegisterPropertyBoolean('AFDEnabled',true);
         $this->RegisterPropertyInteger('AFDSnapshotID',0);
         $this->RegisterAttributeString('AFDHistory','{}');
         $this->RegisterAttributeString('AFDArchiveCache','{}');
+        $this->RegisterAttributeString('AFDCounterCache','{}');
         foreach (IPSAHPlantSchema::PUMPS as $pump) $this->RegisterPropertyString('PlantSchemaDirection'.strtoupper($pump),'CW');
         $this->RegisterPropertyString('RoomProfiles','[]');
         $this->RegisterPropertyString('SchedulePoints','[]');
@@ -107,7 +109,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             $this->SetTimerInterval('PlantSchemaTimer',$this->schemaInterval()*1000);
         }
         if ($this->ReadPropertyBoolean('AFDEnabled')&&IPSAHHafnertecAFD::source($this->ReadPropertyInteger('AFDSnapshotID'),$this->ReadPropertyInteger('RootID'))) {
-            $this->SetTimerInterval('AFDTimer',30*1000);
+            $this->SetTimerInterval('AFDTimer',5*1000);
         }
         $this->RefreshAFD();
         $this->RefreshPlantSchema();
@@ -115,7 +117,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
 
     private function schemaInterval(): int
     {
-        return max(15,min(60,$this->ReadPropertyInteger('PlantSchemaInterval')));
+        return max(5,min(60,$this->ReadPropertyInteger('PlantSchemaLiveInterval')));
     }
 
     private function schemaInstallation(): array
@@ -251,6 +253,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             $updated=IPSAHHafnertecAFD::advance($history,$read,$rooms,$now);
             if ($history!==$updated) $this->WriteAttributeString('AFDHistory',$this->json($updated));
             $status=IPSAHHafnertecAFD::summary($read,$updated,$rooms,$now,$relations);
+            $this->refreshAFDCounter($status,$now);
             $status=$this->attachAFDArchive($status,$profiles);
             $this->SetValue('AFDStatus',IPSAHDiagnosticReport::bounded($this->json($status),'AFD Status'));
         } catch(Throwable $e) {
@@ -266,11 +269,48 @@ class IPSAdaptiveHeating extends IPSModuleStrict
     private function afdArchiveContext(): string
     { return $this->ReadPropertyString('HeatTopology').'|'.$this->ReadPropertyInteger('LearningStart'); }
 
+    /** Small counter-only archive query, independent of expensive room/history analysis.
+     * One successful scalar topic only; no new archive setup, and no inferred starts.
+     */
+    private function refreshAFDCounter(array $status,int $now): void
+    {
+        $id=(int)($status['ArchiveRecommendation']['operationCycles']??0);
+        // Only the explicit successful scalar topic (not a retained decoded snapshot).
+        if ($id<=1||$id!==(int)($status['ArchiveSourceIDs']['operationCycles']??0)||empty($status['Valid'])||($status['Meta']['schema']??null)!==1||($status['Meta']['version']??null)!=='0.3.0') return;
+        $learning=max(0,$this->ReadPropertyInteger('LearningStart'));
+        $key=hash('sha256',serialize([$status['SourceID']??0,$id,$learning,date('Y-m-d',$now)]));
+        $old=json_decode($this->ReadAttributeString('AFDCounterCache'),true)?:[];
+        $live=$status['Measurements']['operationCycles']??null;
+        $age=$now-(int)($old['At']??0);
+        if (($old['Key']??null)===$key&&($age<60||($age<900&&($old['LiveValue']??null)===$live&&($old['Report']['State']??null)==='Observed'))) return;
+        $report=['State'=>'Unavailable','Detail'=>'Betriebszähler-Archiv nicht verfügbar.'];
+        try {
+            $start=max($learning,strtotime('today -30 days',$now));
+            foreach (IPS_GetInstanceListByModuleID('{43192F0B-135B-4CE7-A0A7-1475603F3060}') as $archive) {
+                if (!AC_GetLoggingStatus($archive,$id)) continue;
+                $rows=AC_GetLoggedValues($archive,$id,$start,$now,1000);
+                if (!is_array($rows)||count($rows)>=1000) break;
+                if ($start>$learning) {
+                    $prior=AC_GetLoggedValues($archive,$id,$learning,$start-1,1);
+                    if (is_array($prior)&&isset($prior[0]['TimeStamp'],$prior[0]['Duration'])&&(int)$prior[0]['TimeStamp']+(int)$prior[0]['Duration']>$start) $rows[]=$prior[0];
+                }
+                $report=IPSAHAFDArchive::cycleCounter($rows,$start,$now,new DateTimeZone(date_default_timezone_get()));
+                break;
+            }
+        } catch(Throwable $e) { /* unavailable, never substitute zero */ }
+        $report['ArchiveAt']=date(DATE_ATOM,$now);$report['SourceID']=$id;
+        $this->WriteAttributeString('AFDCounterCache',$this->json(['Key'=>$key,'At'=>$now,'LiveValue'=>$live,'Report'=>$report]));
+    }
+
     /** Existing live bridge keeps its contract; archival observations are separate. */
     private function attachAFDArchive(array $status,array $profiles): array
     {
-        unset($status['ArchiveHistory']);
+        unset($status['ArchiveHistory'],$status['CounterHistory']);
         if (!$this->ReadPropertyBoolean('AFDEnabled')||empty($status['SourceID'])||empty($status['SourceIDs'])) return $status;
+        $counter=json_decode($this->ReadAttributeString('AFDCounterCache'),true)?:[];
+        $id=(int)($status['ArchiveSourceIDs']['operationCycles']??0);
+        $key=hash('sha256',serialize([$status['SourceID']??0,$id,max(0,$this->ReadPropertyInteger('LearningStart')),date('Y-m-d')]));
+        if ($id>1&&($counter['Key']??null)===$key&&isset($counter['Report'])) $status['CounterHistory']=$counter['Report'];
         $saved=json_decode($this->ReadAttributeString('AFDArchiveCache'),true)?:[];
         if (($saved['Signature']??null)===IPSAHAFDArchive::signature($status,$profiles,$this->afdArchiveContext(),IPSAHHeatContext::relations($this->heatTopology()))) $status['ArchiveHistory']=$saved['Report'];
         return $status;
@@ -350,7 +390,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 }
             } catch(Throwable $ignored) {}
             $html=IPSAHPlantSchema::render($state);
-            $html=str_replace('<div class="ha-panels">',IPSAHControlStudy::render($state['ControlStudy']).IPSAHHafnertecAFD::render($state['HafnertecAFD']).$geometryHTML.'<div class="ha-panels">',$html);
+            $html=str_replace('</svg></div></article></div>','</svg></div></article></div>'.IPSAHHafnertecAFD::render($state['HafnertecAFD']).IPSAHControlStudy::render($state['ControlStudy']).$geometryHTML,$html);
             // Only own presentation and diagnostics variables are written.
             $this->SetValue('PlantSchema',IPSAHDiagnosticReport::bounded($html,'Anlagenschema'));
             unset($state['Tokens']);
@@ -1045,16 +1085,14 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 $sources=IPSAHAFDArchive::sources($afd,$checkLogging);
                 $afdStart=max($learningStart,$now->setTime(0,0)->modify('-30 days')->getTimestamp());
                 $histories=[];
-                $requiredReady=true;
                 foreach ($sources as $key=>$log) {
                     if ($log['Required']&&$log['State']!=='Enabled') {
-                        $requiredReady=false;
                         if ($log['VariableID']>1) $report['ArchiveChecklist'][]=array_merge($log,['Room'=>'Kachelofen','Role'=>$key]);
                     }
                 }
                 // The raw phase mapping is verified for the installed 0.3.0 protocol.
                 $protocolOK=($afd['Meta']['schema']??null)===1&&($afd['Meta']['version']??null)==='0.3.0';
-                if ($requiredReady&&$protocolOK) $histories=IPSAHAFDArchive::readHistories($sources,
+                if ($protocolOK) $histories=IPSAHAFDArchive::readHistories($sources,
                     static fn(int $archive,int $id)=>IPSAdaptiveHeatingData::history($archive,$id,$afdStart,$end,$learningStart));
                 $roomSegments=[];
                 if ($histories) foreach ($rows as $room) {
@@ -1066,7 +1104,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 $outdoorSegments=IPSAHPlantDiagnostics::intervals($outdoorHistory['QueryComplete']?$outdoorHistory['Rows']:[],$start,$end,-60,60);
                 $afdArchive=IPSAHAFDArchive::analyze($histories,$afdStart,$end,(int)($afd['Meta']['pollIntervalSeconds']??0),
                     $now->getTimezone(),$roomSegments,$counter,$outdoorSegments,$relations);
-                foreach ($sources as $key=>&$log) if (!empty($log['Required'])) $log['HistoryReadState']=isset($histories[$key])?'CompleteQuery':($log['State']==='Enabled'?'NotReadOrIncomplete':'Unavailable');
+                foreach ($sources as $key=>&$log) if (!empty($log['Required'])||$key==='operationCycles') $log['HistoryReadState']=isset($histories[$key])?'CompleteQuery':($log['State']==='Enabled'?'NotReadOrIncomplete':'Unavailable');
                 unset($log);
                 $afdArchive['ArchiveLogging']=$sources;
                 $afdArchive['ArchiveAt']=$archiveAt;$afdArchive['RoomEnergyContextStart']=$start;

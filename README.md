@@ -1,4 +1,4 @@
-# IPSAdaptiveHeating 0.33 (Build 34)
+# IPSAdaptiveHeating 0.34 (Build 35)
 
 Lokale Heizungsanalyse für IP-Symcon ab 8.1. Die bestehende KNX-Grundregelung bleibt unverändert. Dieses Projekt liest Messwerte, erstellt Wochenplanentwürfe und diagnostische Empfehlungen, steuert aber keine Heizungsaktoren, Pumpen, Mischer oder Wärmeerzeuger an.
 
@@ -18,6 +18,11 @@ Lokale Heizungsanalyse für IP-Symcon ab 8.1. Die bestehende KNX-Grundregelung b
 - Kachelofen-Monitoring über bestehenden dekodierten MQTT-Snapshot; zeitlich qualifizierte AFD-Abbrandbeobachtungen mit Raumtemperaturvergleichen.
 - HTML-Raumübersicht, Live-Schema, Gesamtanalyse als verlustfreies JSON mit Größenbegrenzung und separate kompakte AFD-Brücke.
 - Keine API-Aufrufe, keine KI-Kosten, keine Fremdvariablen-Schreibzugriffe.
+
+## Neu in Version 0.34
+- Ein gemeinsamer PC 1500 (1490 l laut Produktunterlage), hygienischer Trinkwasser-Wärmetauscher und seitlicher Solar-Sphärentauscher; unbestätigte Anschlüsse bleiben gestrichelt.
+- AFD-Betriebszähler als unabhängige Archivbeobachtung; Zähleränderungen sind keine nachgewiesenen vollständigen Abbrände. Phasenfragmente bleiben Diagnose, nicht Heizstartzählung.
+- Live-Anlagenschema: 5 Sekunden Standard auch bei bestehenden Installationen (neues Intervallfeld; 5–60 s), AFD-Status aus lokalen MQTT-Variablen alle 5 Sekunden; keine Änderung der ESP32-Abfrage. Kleines Zählerarchiv bei Änderung (frühestens nach 60 s), ansonsten alle 15 Minuten; historische Phasenauswertung weiterhin separat. Keine Geräteaktionen.
 
 ## Neu in Version 0.33
 

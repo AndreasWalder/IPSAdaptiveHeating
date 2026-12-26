@@ -8,7 +8,7 @@ $state=static fn(array $signals,array $dirs=[])=>IPSAHPlantSchema::state($signal
 $anim=static fn(array $signals,array $dirs=[])=>$state($signals,$dirs)['Animation'];
 
 $x=$state([]);
-schemaCheck($x['SeparateStores']&&!$x['WriteEnabled']&&!$x['RotationMeasured'],'known separated layout / read-only');
+schemaCheck(!$x['SeparateStores']&&!$x['WriteEnabled']&&!$x['RotationMeasured'],'single shared store / read-only');
 schemaCheck($x['ValidSignals']===0&&$x['Animation']['p1']==='unknown cw'&&$x['Animation']['pri_flow']==='','missing data != flowing');
 $signals=['p1'=>$sample('p1',true),'p2'=>$sample('p2',1),'p5'=>$sample('p5',false),'p8'=>$sample('p8',true),
     'primary_flow'=>$sample('primary_flow',0),'a1'=>$sample('a1',true),'a2'=>$sample('a2',true),
@@ -64,8 +64,8 @@ schemaCheck(str_contains($html,'data-class="solar_common" class="measured"')&&st
 schemaCheck(str_contains($html,'<animateTransform attributeName="transform" type="rotate" from="0 0 0" to="-360 0 0"')&&str_contains($html,'<animate attributeName="stroke-dashoffset"'),'native SVG rotor and flow animation');
 $static=IPSAHPlantSchema::render(IPSAHPlantSchema::state(['p1'=>$sample('p1',true)],[],30,$now,'Static'));
 schemaCheck(!str_contains($static,'<animateTransform'),'static mode omits SMIL');
-schemaCheck(str_contains($html,'Eigener Warmwasserspeicher')&&str_contains($html,'Eigener Solarspeicher'),'both stores visible');
+schemaCheck(substr_count($html,'id="ha-pc1500"')===1&&str_contains($html,'Solar-Sphärentauscher')&&str_contains($html,'Trinkwasser-Wärmetauscher'),'one shared store and separated exchangers');
 schemaCheck(count(IPSAHPlantSchema::formRows($x))===count(IPSAHPlantSchema::specs()),'every mapped/missing source shown');
 schemaCheck(IPSAHPlantSchema::export($x,$now)['State']==='LiveSnapshot'&&IPSAHPlantSchema::export($x,$now+121)['State']==='Unavailable','separate timestamp / stale export');
-schemaCheck(IPSAHPlantSchema::installation(99999)===[]&&IPSAHPlantSchema::installation(22841)['SeparateStores'],'site layout scoped');
-echo "OK: live schema sources, measured/expected/zero flow, six directions, unknown states, two stores, safe rendering and compact export\n";
+schemaCheck(IPSAHPlantSchema::installation(99999)===[]&&!IPSAHPlantSchema::installation(22841)['SeparateStores'],'site layout scoped');
+echo "OK: live schema sources, measured/expected/zero flow, six directions, unknown states, one store, safe rendering and compact export\n";

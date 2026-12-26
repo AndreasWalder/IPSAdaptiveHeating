@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.33 · Gebäudegeometrie, Kachelofen und geschossübergreifender Wärmeverbund. Nur Analyse."
+      "caption": "V0.34 · PC 1500, AFD-Zähleränderungen und schnellere Live-Visualisierung. Nur Analyse."
     },
     {
       "type": "SelectObject",
@@ -82,15 +82,15 @@
         },
         {
           "type": "NumberSpinner",
-          "name": "PlantSchemaInterval",
-          "caption": "Aktualisierungsintervall (Sekunden, 15–60)",
-          "minimum": 15,
+          "name": "PlantSchemaLiveInterval",
+          "caption": "Aktualisierungsintervall (Sekunden, 5–60; empfohlen 5)",
+          "minimum": 5,
           "maximum": 60,
           "digits": 0
         },
         {
           "type": "Label",
-          "caption": "Die zwei getrennten Speicher und vorhandene UVR610-/Danfoss-Quellen werden für die bekannte Anlage automatisch zugeordnet. Fehlende Register werden nicht angelegt. Weiße Punkte = gemessen; gelbe Punkte = erwartet. Drehzahl und Drehrichtung sind symbolisch."
+          "caption": "Ein gemeinsamer PC 1500 mit seitlichem Solarwärmetauscher; vorhandene UVR610-/Danfoss-Quellen werden für die bekannte Anlage automatisch zugeordnet. Fehlende Register werden nicht angelegt. Weiße Punkte = gemessen; gelbe Punkte = erwartet. Gestrichelte Anschlüsse sind funktional, nicht vor Ort verifiziert. Drehzahl und Drehrichtung sind symbolisch."
         },
         {
           "type": "List",

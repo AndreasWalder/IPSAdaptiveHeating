@@ -4,7 +4,7 @@ require_once __DIR__.'/../libs/PlantSchema.php';
 require_once __DIR__.'/../libs/PlantDiagnostics.php';
 function invCheck(bool $ok,string $why): void {if (!$ok) throw new RuntimeException($why);}
 $e=IPSAHPlantInventory::evidence();
-invCheck($e['LegacyController']['Replaced']&&$e['Stores']['LargeVisibleSensorCount']===5&&$e['Stores']['VolumeLitres']===null,'documented history without assumed volume');
+invCheck($e['LegacyController']['Replaced']&&$e['Stores']['LargeVisibleSensorCount']===5&&$e['Stores']['VolumeLitres']===1490&&$e['Stores']['Count']===1&&!$e['Stores']['Separate']&&$e['Stores']['EnergyContentKWh']===null,'documented single store with catalog volume, energy unknown');
 invCheck($e['FloorProtection']['LabelC']===50.0&&!$e['FloorProtection']['TripFeedbackAvailable']&&!$e['WriteEnabled'],'nominal reference, no physical trip');
 $now=10000;
 $reading=static fn($k,$id,$v,$t)=>IPSAHPlantSchema::reading($k,['ID'=>$id,'Kind'=>'Manual','State'=>'Matched'],$v,$t,$now);

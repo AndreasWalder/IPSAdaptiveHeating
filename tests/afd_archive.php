@@ -78,4 +78,11 @@ $partial=IPSAHAFDArchive::analyze($frames($partialStates,$partialSeq,$partialTem
      'Room C'=>[['A'=>$start,'B'=>$start+720,'V'=>20.0]]],[],[],['Room B'=>'indirect','Room C'=>'conditional']);
 acCheck($partial['ObservedStarts']===0&&$partial['PartialObservationCount']===1&&count($partial['PartialRoomResponse'])===1,'partial observation is not added as a start');
 acCheck($partial['PartialRoomResponse'][0]['Rooms']['Room B']['DeltaK']===0.5&&$partial['PartialRoomResponse'][0]['Rooms']['Room C']['Relation']==='conditional','fragment room comparison with propagated relation');
+// Counter is a separate observation, including jumps/resets; missing history is unknown.
+$cc=IPSAHAFDArchive::cycleCounter([$row($start-60,120,100),$row($start+60,60,101),
+    $row($start+120,60,101),$row($start+180,60,104),$row($start+240,60,1),
+    $row($start+300,60,2)],$start,$start+360,$tz);
+acCheck($cc['Day']['ObservedIncrements']===5&&$cc['Day']['SingleIncrementEvents']===2&&$cc['Day']['JumpEvents']===1&&$cc['Day']['ResetEvents']===1,'counter changes, no duplicate sample or reset counted');
+acCheck($cc['LastValue']===2&&!$cc['Day']['ExactBurnCountConfirmed'],'counter is not verified ignition');
+acCheck(IPSAHAFDArchive::cycleCounter([],$start,$start+360,$tz)['Day']['ObservedIncrements']===null,'no counter archive is unknown');
 echo "OK: sequence-based archive history, gaps/restarts, calendar counts, room impact, cooldown, counter context, logging fallback, read-only rendering\n";

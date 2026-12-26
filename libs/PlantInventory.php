@@ -12,7 +12,7 @@ final class IPSAHPlantInventory
     public static function evidence(): array
     {
         return [
-            'Revision'=>'2026-12-23','Scope'=>'Bekannte Anlage; Eigentümer bestätigt Nopro → Danfoss',
+            'Revision'=>'2026-12-26','Scope'=>'Bekannte Anlage; Eigentümer bestätigt Nopro → Danfoss',
             'Components'=>[
                 ['ECL','Danfoss ECL Comfort 310 / P330.15','Bestätigt','Regler und ECL-Tool; Nopro ersetzt'],
                 ['HX','Plattenwärmetauscher / Übergabestation','Foto','Primär- und Sekundärkreis getrennt; genaue Anschlussfolge prüfen'],
@@ -30,7 +30,7 @@ final class IPSAHPlantInventory
                 ['WMZ','Danfoss SONOMETER 1100','Bestätigt','Seriennummer stimmt mit Leanheat überein; Einbau Niedertemperaturseite'],
                 ['UVR','Technische Alternative UVR610 / C.M.I.','Bestätigt','Separater Solarregler; Balkon, Dach Ost/West'],
                 ['Solar','Solarpumpe Balkon / Dach, A3/A4','Regler','Ausgänge; tatsächliche Ventilstellung und Pumpenlauf offen'],
-                ['Speicher','Zwei getrennte Warmwasser- / Solarspeicher','Bestätigt','Eigentümer; große Einheit mit fünf sichtbaren Fühlern; genaue Speicherzuordnung, Volumen und Verschaltung offen'],
+                ['Speicher','Pro-Clean PC 1500 Schichtspeicher','Bestätigt','Ein gemeinsamer Speicher (1490 l laut Produktunterlage); hygienischer Trinkwasser-Wärmetauscher; Solar-Sphärentauscher seitlich, kein zweiter Puffer; genaue Anschlüsse und Fühlerhöhen offen'],
                 ['Speicher-S3','Fühlerbeschriftung S3 am großen Speicher','Foto','Regler unbekannt; nicht automatisch ECL S3 zuordnen; weitere Beschriftungen Solar / Heizung'],
                 ['AFD','Hafnertec AFD / Kachelofen','Bestätigt','EG Gang, Wohnzimmer, Küche; Wintergarten indirekt über offenen Durchgang'],
                 ['Armaturen','Schmutzfänger, Absperrungen, Thermometer','Foto','Vier Thermometer an Übergabestation; keine Livequellen dafür bekannt']
@@ -52,9 +52,9 @@ final class IPSAHPlantInventory
                 'PhotoCounterKWh'=>139009,'PhotoDate'=>'2026-12-23','Scope'=>'Gesamtstation, nicht FBH allein'],
             'FloorProtection'=>['LabelC'=>self::STB_LABEL_C,'TripFeedbackAvailable'=>false,'PhysicalTripConfirmed'=>false,
                 'Detail'=>'S4 ist nicht der Auslösekontakt. Foto-Nennwert, keine geprüfte Abschalttemperatur.'],
-            'Stores'=>['Separate'=>true,'LargeVisibleSensorCount'=>5,'LargeSensorLabels'=>['Heizung (in Nähe)','Solar','S3'],
-                'VolumeLitres'=>null,'HydraulicConnectionConfirmed'=>false,'EnergyContentKWh'=>null],
-            'OpenQuestions'=>['Typenschilder und Liter beider Speicher','Zuordnung der fünf Fühler zu ECL/UVR','P1 und P5 physische Position / Zuordnung','P8 Versorgung und Statusquelle','STB-Auslösung / Rückmeldekontakt nur fachlich prüfen','Genaue Primär-/Sekundäranschlüsse und Speicherverbindungen'],
+            'Stores'=>['Count'=>1,'Separate'=>false,'Model'=>'Pro-Clean PC 1500','NominalLitres'=>1500,'SolarSideExchanger'=>true,'DHWCoil'=>true,'LargeVisibleSensorCount'=>5,'LargeSensorLabels'=>['Heizung (in Nähe)','Solar','S3'],
+                'VolumeLitres'=>1490,'HydraulicConnectionConfirmed'=>false,'EnergyContentKWh'=>null],
+            'OpenQuestions'=>['Zuordnung der fünf Fühler zu ECL/UVR','P1 und P5 physische Position / Zuordnung','P8 Versorgung und Statusquelle','STB-Auslösung / Rückmeldekontakt nur fachlich prüfen','Genaue Primär-/Sekundäranschlüsse und Anschlusspositionen am Schichtspeicher'],
             'WriteEnabled'=>false
         ];
     }
