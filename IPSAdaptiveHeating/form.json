@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.35 · Hydraulik, private Verteiler- und Gebäudedaten, Gesamtanalyse. Nur Analyse."
+      "caption": "V0.36 · Interaktive Anlagenvisu, lokale Dokumentation und Live-Hydraulik. Nur Analyse."
     },
     {
       "type": "SelectObject",
@@ -356,6 +356,42 @@
               "value": "CCW"
             }
           ]
+        }
+      ]
+    },
+    {
+      "type": "ExpansionPanel",
+      "caption": "Interaktive Anlagenvisu & Dokumentation",
+      "items": [
+        {
+          "type": "CheckBox",
+          "name": "PlantPortalEnabled",
+          "caption": "Interaktive Anlagenzentrale (HTML-SDK-Kachel der Instanz) aktivieren"
+        },
+        {
+          "type": "SelectFile",
+          "name": "PlantDocumentationFile",
+          "caption": "Private Anlagendokumentation auswählen (.md oder .txt)",
+          "extensions": ".md,.txt",
+          "width": "100%"
+        },
+        {
+          "type": "Label",
+          "caption": "Datei einmal lokal auswählen, Änderungen übernehmen. In der Kachel-Visualisierung die Modulinstanz als Kachel hinzufügen. Die bisherige Variable Anlagenschema – Live bleibt unverändert. Keine Geräteaktionen."
+        },
+        {
+          "type": "Label",
+          "caption": "Trinkwasserzirkulation – internes Tagesprogramm (nur Anzeige, kein Pumpenzugriff). HH:MM-HH:MM, in 30-Minuten-Schritten, mehrere Fenster mit Semikolon trennen. Leeres Feld: private JSON-Vorgabe oder unbekannt."
+        },
+        {
+          "type": "ValidationTextBox",
+          "name": "CirculationSchedule",
+          "caption": "Zeitfenster der Zirkulationspumpe"
+        },
+        {
+          "type": "CheckBox",
+          "name": "CirculationTemperatureMode",
+          "caption": "Timer + Temperaturregelung am Pumpenbedienfeld aktiv"
         }
       ]
     },

@@ -13,6 +13,7 @@ require_once __DIR__.'/../libs/PlantDiagnostics.php';
 require_once __DIR__.'/../libs/PlantSignals.php';
 require_once __DIR__.'/../libs/PlantSchema.php';
 require_once __DIR__.'/../libs/PlantDetails.php';
+require_once __DIR__.'/../libs/PlantPortal.php';
 require_once __DIR__.'/../libs/Environment.php';
 require_once __DIR__.'/../libs/LongDiagnostics.php';
 require_once __DIR__.'/../libs/HeatContext.php';
@@ -39,6 +40,10 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         $this->RegisterPropertyString('HeatTopology','');
         $this->RegisterPropertyString('PlantDetails','');
         $this->RegisterPropertyString('PrivateInstallation','');
+        $this->RegisterPropertyBoolean('PlantPortalEnabled',false);
+        $this->RegisterPropertyString('PlantDocumentationFile','');
+        $this->RegisterPropertyString('CirculationSchedule','');
+        $this->RegisterPropertyBoolean('CirculationTemperatureMode',true);
         $this->RegisterPropertyBoolean('AFDEnabled',true);
         $this->RegisterPropertyInteger('AFDSnapshotID',0);
         $this->RegisterAttributeString('AFDHistory','{}');
@@ -93,6 +98,8 @@ class IPSAdaptiveHeating extends IPSModuleStrict
     public function ApplyChanges(): void
     {
         parent::ApplyChanges();
+        // Optional instance tile; the existing live HTML variable remains unchanged.
+        try { $this->SetVisualizationType($this->ReadPropertyBoolean('PlantPortalEnabled')?1:0); } catch(Throwable $ignored) {}
         $this->SetTimerInterval('MonitorTimer',0);
         $this->SetTimerInterval('AnalysisTimer',0);
         $this->SetTimerInterval('PlantSchemaTimer',0);
@@ -132,7 +139,18 @@ class IPSAdaptiveHeating extends IPSModuleStrict
     }
 
     private function plantKnowledge(): array {return $this->privateData()['PlantKnowledge']??[];}
-    private function inventory(): array {return $this->privateData()['InstallationEvidence']??[];}
+    private function inventory(): array
+    {
+        $data=$this->privateData()['InstallationEvidence']??[];
+        $schedule=trim($this->ReadPropertyString('CirculationSchedule'));
+        if($schedule!=='') {
+            $data['DHWCirculation']=array_replace($data['DHWCirculation']??[],[
+                'ScheduleText'=>$schedule,'TemperatureMode'=>$this->ReadPropertyBoolean('CirculationTemperatureMode'),
+                'ScheduleSource'=>'ManualLocalConfiguration','ActualRun'=>null,'RunMeasured'=>false,'WriteEnabled'=>false
+            ]);
+        }
+        return $data;
+    }
     private function detailsJson(): string
     {
         $raw=$this->ReadPropertyString('PlantDetails');
@@ -351,7 +369,12 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         try {
             if (!$this->ReadPropertyBoolean('PlantSchemaEnabled')) throw new RuntimeException('Live-Anlagenschema deaktiviert.');
             $schema=$this->schemaInstallation();
-            if (!$schema) throw new RuntimeException('Anlagenschema: bekannte Anlagenzuordnung nicht gefunden (Heizungszweig prüfen).');
+            if (!$schema) {
+                $data=IPSAHPrivateInstallation::read($this->ReadPropertyString('PrivateInstallation'));
+                if (!$data) throw new RuntimeException('Anlagenschema: Private Anlagenkonfiguration fehlt. JSON im Konfigurator einfügen.');
+                if (($data['RootID']??0)!==$this->ReadPropertyInteger('RootID')) throw new RuntimeException('Anlagenschema: RootID der privaten Konfiguration passt nicht zum gewählten Heizungs-Elternobjekt.');
+                throw new RuntimeException('Anlagenschema: Heizungszweig oder Objektidentität nicht bestätigt. Private Anlagenkonfiguration prüfen.');
+            }
             $now=time();$interval=$this->schemaInterval();
             $overrides=IPSAHPlantSchema::overrides($this->ReadPropertyString('PlantSchemaOverrides'),(int)($this->plantKnowledge()['InvalidFloorReturnID']??0));
             $gateway=(int)($schema['GatewayID']??0);
@@ -424,7 +447,32 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             $this->SetValue('PlantSchema','<div style="font-family:system-ui;padding:16px">'.htmlspecialchars($e->getMessage(),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8').'</div>');
             $this->SetValue('PlantSchemaData',$this->json(['At'=>date(DATE_ATOM),'State'=>'Unavailable','Detail'=>$e->getMessage(),'WriteEnabled'=>false]));
         } finally { IPS_SemaphoreLeave($lock); }
+        $this->publishPlantPortal();
     }
+
+    private function portalPayload(): array
+    {
+        $state=json_decode($this->GetValue('PlantSchemaData'),true)?:[];
+        return IPSAHPlantPortal::payload($this->GetValue('PlantSchema'),$state,time());
+    }
+
+    private function publishPlantPortal(): void
+    {
+        if (!$this->ReadPropertyBoolean('PlantPortalEnabled')) return;
+        // Rendering cannot interrupt existing room/plant diagnostics.
+        try { $this->UpdateVisualizationValue($this->portalPayload()); } catch(Throwable $ignored) {}
+    }
+
+    public function GetVisualizationTile(): string
+    {
+        if (!$this->ReadPropertyBoolean('PlantPortalEnabled')) return '<p>Interaktive Anlagenvisu im Konfigurator aktivieren.</p>';
+        try {
+            $topology=[];try {$topology=$this->heatTopology();} catch(Throwable $ignored) {}
+            $details=IPSAHPlantDetails::report($this->detailsJson(),[],$topology);
+            return IPSAHPlantPortal::render($this->portalPayload(),IPSAHPlantPortal::document($this->ReadPropertyString('PlantDocumentationFile')),$this->inventory(),$details,$topology);
+        } catch(Throwable $e) {return '<p>Interaktive Anlagenvisu: '.htmlspecialchars($e->getMessage(),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8').'</p>';}
+    }
+
     private function root(): int
     {
         $r=$this->ReadPropertyInteger('RootID');

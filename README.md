@@ -1,4 +1,4 @@
-# IPSAdaptiveHeating 0.35 (Build 36)
+# IPSAdaptiveHeating 0.36 (Build 37)
 
 Lokale Heizungsanalyse für IP-Symcon ab 8.1. Die bestehende KNX-Grundregelung bleibt unverändert. Dieses Projekt liest Messwerte, erstellt Wochenplanentwürfe und diagnostische Empfehlungen, steuert aber keine Heizungsaktoren, Pumpen, Mischer oder Wärmeerzeuger an.
 
@@ -50,3 +50,9 @@ Frühere Versionsstände und die jeweilige Dokumentation sind in der Git-Histori
 ## Tests und Grenzen
 
 Die PHP-Tests im Ordner `tests/` prüfen die isolierten Berechnungen und gemockten Modulfunktionen. Eine Installation muss in der jeweiligen Symcon-Umgebung separat kontrolliert werden. Ohne bestätigte Fühler und hinreichende Archivabdeckung keine Ursache oder Einsparung ableiten. Sicherheitsfunktionen der Heizungsanlage bleiben unverändert.
+
+## Neu in Version 0.36 – Interaktive Anlagenzentrale
+
+Im Konfigurator **Interaktive Anlagenvisu & Dokumentation** aktivieren und die lokale Markdown-Datei per Dateiauswahl auswählen (UTF-8, max. 500 KB). Änderungen übernehmen. In der Kachel-Visualisierung die Modulinstanz hinzufügen oder deren Kachel öffnen. Die bisherige Live-HTML-Variable und alle Datenzuordnungen bleiben bestehen. Die optionale Instanzdarstellung nutzt das Symcon HTML-SDK und empfängt die bereits vorhandenen Live-Momentaufnahmen. Dokumentation, ausgewählte Komponente und Register bleiben beim Live-Update erhalten. Markdown wird nur in einem eingeschränkten, vollständig escapten Format dargestellt; keine externen Bilder, Skripte oder Befehle werden geladen. Die Datei enthält ausschließlich Informationen; sie wird nicht als Anlagenkonfiguration interpretiert.
+
+Die Trinkwasserzirkulation kann mit einem manuell erfassten 24-Stunden-Programm in 30-Minuten-Schritten dargestellt werden. Mintgrüne Flusspunkte bedeuten ausschließlich Zeitfreigabe laut Symcon-Uhr, keine gemessene Bewegung. Die Pumpenuhr ist nicht synchronisiert. Der Wasserhahn ist das Symbol der Warmwasserentnahme ohne eigene Durchflussmessung. Das Zeitprogramm wird im JSON unter `PlantVisualization.CirculationProgram` ausgegeben; keine Ansteuerung.

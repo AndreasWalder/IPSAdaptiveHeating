@@ -19,3 +19,11 @@ Der Ordner tests/fixtures enthält ausschließlich fiktive Testdaten. Persönlic
 - Keine Aktorsteuerung, Änderung von Grenzwerten oder Heizungsreglern.
 
 Die Gesamtanalyse enthält InstallationEvidence, PlantDetails inkl. Raumgruppen und Rohrlängen sowie PlantVisualization mit Animations- und Bewegungszuständen. Die Daten bleiben lokal.
+
+## Interaktive Darstellung (ab 0.36)
+
+Die optionale Anlagenzentrale nutzt die HTML-SDK-Instanzdarstellung. Sie ergänzt die bestehende HTML-Variable statt sie zu ersetzen. Im Konfigurator unter Interaktive Anlagenvisu & Dokumentation einschalten und optional eine .md- oder .txt-Datei auswählen. Diese Datei wird Base64-kodiert als lokale Instanzeigenschaft gespeichert, nicht auf GitHub oder an externe Dienste übertragen. Nur UTF-8-Text; einfache Markdown-Überschriften, Tabellen, Listen und Quelltext werden dargestellt. Kein HTML aus der Datei wird ausgeführt. Die privaten Konfigurationsfelder bleiben unverändert. Die Live-Hydraulik liefert unabhängig vom aktiven Register Momentaufnahmen. Bei fehlendem oder veraltetem Snapshot werden keine Werte als aktuell dargestellt. Selektierte Komponenten zeigen die verfügbaren Quellen; sämtliche Interaktionen bleiben rein visuell.
+
+## Trinkwasserzirkulation und Warmwasserentnahme
+
+Im Konfigurator das am Pumpenbedienfeld abgelesene Zeitprogramm eintragen. 48 Halbstunden-Segmente; mehrere Zeitfenster durch Semikolon getrennt, über Mitternacht in zwei Fenster aufteilen. Bei kombinierter Temperaturregelung die entsprechende Checkbox dokumentieren. Die Anzeige vergleicht die Zeitfenster mit der Symcon-Uhr; eine synchronisierte Pumpenuhr, physischer Pumpenlauf und Zapfmenge sind unbekannt. Mintgrüne Flusspunkte zeigen nur programmierte Zeitfreigabe. Der anklickbare Wasserhahn zeigt die vorhandene Warmwassertemperatur, nicht eine gemessene Entnahme. P8 bleibt unabhängig. Die Gesamtanalyse übernimmt das Programm und seine Grenzen unter PlantVisualization.CirculationProgram.

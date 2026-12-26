@@ -5,7 +5,10 @@ define('VARIABLE_PRESENTATION_WEB_CONTENT','html');
 class IPSModuleStrict
 {
     public int $InstanceID=99998;
-    public array $properties=[],$values=[],$timers=[],$presentations=[],$writes=[],$attributes=[];
+    public array $properties=[],$values=[],$timers=[],$presentations=[],$writes=[],$attributes=[],$portalMessages=[];
+    public int $visualizationType=0;
+    public function SetVisualizationType(int $type): bool {$this->visualizationType=$type;return true;}
+    public function UpdateVisualizationValue($value): bool {$this->portalMessages[]=$value;return true;}
     public function Create(): void {}
     public function ApplyChanges(): void {}
     public function RegisterPropertyInteger($n,$v): void {$this->properties[$n]=$v;}
@@ -94,6 +97,16 @@ $x=json_decode($m->values['PlantSchemaData'],true,512,JSON_THROW_ON_ERROR);
 schemaModuleCheck($x['Signals']['a1']['Kind']==='Manual'&&$x['Animation']['a1']==='running ccw','explicit manual override works');
 $m->properties['PlantSchemaEnabled']=false;$m->ApplyChanges();
 schemaModuleCheck($m->timers['PlantSchemaTimer']['Interval']===0&&!str_contains($m->values['PlantSchema'],'class="running'),'disable clears old animated state and timer');
-$m->properties['PlantSchemaEnabled']=true;$m->properties['RootID']=12345;$m->ApplyChanges();
+$m->properties['PlantSchemaEnabled']=true;
+$m->properties['PlantPortalEnabled']=true;
+$m->properties['CirculationSchedule']='00:00-24:00';
+$m->properties['PlantDocumentationFile']=base64_encode("## Fixture\nPrivate documentation");
+$m->ApplyChanges();
+schemaModuleCheck($m->visualizationType===1&&str_contains($m->GetVisualizationTile(),'Private documentation')&&end($m->portalMessages)['type']==='plant-live','optional SDK tile and live payload');
+schemaModuleCheck(str_contains($m->values['PlantSchema'],'ha-schema'),'original live variable remains');
+schemaModuleCheck(end($m->portalMessages)['circulation']['WindowActive']===true&&end($m->portalMessages)['circulation']['ActualRun']===null,'schedule projection only');
+$m->properties['RootID']=12345;$m->ApplyChanges();
 schemaModuleCheck($m->timers['PlantSchemaTimer']['Interval']===0&&!str_contains($m->values['PlantSchema'],'class="running'),'different root never auto maps');
 echo "OK: mocked module registration, timer, settings, scoped sources, reverse rotation, override and disable; no external writes\n";
+
+schemaModuleCheck(!end($m->portalMessages)['fresh'],'root mismatch clears portal');
