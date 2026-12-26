@@ -436,8 +436,9 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                     }
                 }
             } catch(Throwable $ignored) {}
+            $state['VisualizationInstance']=$this->InstanceID;
             $html=IPSAHPlantSchema::render($state);
-            $html=str_replace('</svg></div></article></div>','</svg></div></article></div>'.IPSAHHafnertecAFD::render($state['HafnertecAFD']).IPSAHControlStudy::render($state['ControlStudy']).$geometryHTML,$html);
+            $html=str_replace('<!--PLANT_EXTRAS-->',IPSAHHafnertecAFD::render($state['HafnertecAFD']).IPSAHControlStudy::render($state['ControlStudy']).$geometryHTML,$html);
             // Only own presentation and diagnostics variables are written.
             $this->SetValue('PlantSchema',IPSAHDiagnosticReport::bounded($html,'Anlagenschema'));
             unset($state['Tokens']);

@@ -108,11 +108,11 @@ final class IPSAHControlStudy
         if(!$data)return '';
         $e=static fn($v)=>htmlspecialchars((string)$v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
         $n=static fn($v)=>$v===null?'–':number_format((float)$v,2,',','.');
-        $html='<div class="ha-panel" style="padding:14px;border:1px solid #dce4eb;border-radius:12px;margin:12px 0;font-family:system-ui"><h3>Führungsregelkreis &amp; Heizanforderung</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">';
+        $html='<div class="ha-panel" style="padding:14px;background:#ffffff;color:#172e3e;border:1px solid #dce4eb;border-radius:12px;margin:12px 0;font-family:system-ui"><h3 style="color:#172e3e">Führungsregelkreis &amp; Heizanforderung</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">';
         foreach(['FBH Soll'=>($data['FloorTargetC']??null),'Führungs-Soll'=>($data['MasterTargetC']??null),'FBH minus Führung'=>($data['FloorMinusMasterK']??null)] as $label=>$v)
-            $html.='<div style="padding:9px;background:#8881;border-radius:8px"><small>'.$e($label).'</small><strong style="display:block;font-size:23px">'.$n($v).($label==='FBH minus Führung'?' K':' °C').'</strong></div>';
-        $html.='</div><p>'.(($data['TargetGapObserved']??null)===true?'Sollwertdifferenz über 2 K – Regelstrategie prüfen.':'Sollwerte zeitlich vergleichen; fehlende Werte bleiben unbekannt.').'</p><details><summary>Reglereinstellungen · Live vs. ECL-Export 24.12.2026</summary>';
-        foreach($data['Settings']??[] as $r)$html.='<div>'.$e($r['Label']).' (PNU '.$e($r['PNU']).') · Live: '.$n($r['LiveValue']).' · Export: '.$n($r['SnapshotValue']).($r['ManufacturerReference']!==null?' · Referenz: '.$n($r['ManufacturerReference']):'').'</div>';
-        return $html.'</details><small>'.$e($data['Reference']??'').'</small></div>';
+            $html.='<div style="padding:9px;background:#f1f5f7;color:#172e3e;border-radius:8px"><small style="color:#435966">'.$e($label).'</small><strong style="display:block;font-size:23px;color:#172e3e">'.$n($v).($label==='FBH minus Führung'?' K':' °C').'</strong></div>';
+        $html.='</div><p style="color:#435966">'.(($data['TargetGapObserved']??null)===true?'Sollwertdifferenz über 2 K – Regelstrategie prüfen.':'Sollwerte zeitlich vergleichen; fehlende Werte bleiben unbekannt.').'</p><details style="color:#172e3e"><summary style="color:#172e3e">Reglereinstellungen · Live vs. ECL-Export 24.12.2026</summary>';
+        foreach($data['Settings']??[] as $r)$html.='<div style="color:#172e3e">'.$e($r['Label']).' (PNU '.$e($r['PNU']).') · Live: '.$n($r['LiveValue']).' · Export: '.$n($r['SnapshotValue']).($r['ManufacturerReference']!==null?' · Referenz: '.$n($r['ManufacturerReference']):'').'</div>';
+        return $html.'</details><small style="color:#435966">'.$e($data['Reference']??'').'</small></div>';
     }
 }

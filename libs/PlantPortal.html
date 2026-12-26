@@ -7,6 +7,7 @@
 .hp-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}.hp-stats div{padding:16px;background:#fff;border:1px solid var(--line);border-radius:14px}.hp-stats strong{display:block;font-size:clamp(22px,4vw,36px);font-variant-numeric:tabular-nums}.hp-manifold{margin-top:12px;overflow:auto}.hp-rail{height:5px;border-radius:5px;min-width:100%;background:#d54b3c}.hp-rail.cold{background:#2073b4}.hp-circuits{display:flex;min-width:fit-content;gap:7px;padding:6px 0;align-items:flex-start}.hp-circuit{background:#f7fafb;min-width:115px;max-width:180px;border:1px solid var(--line);border-radius:8px;padding:9px;flex:1}.hp-circuit summary{cursor:pointer;list-style:none;display:flex;flex-direction:column;align-items:center;text-align:center;gap:5px}.hp-circuit summary small{font-size:11px}.hp-loop{display:block;width:28px;height:22px;border:3px solid #9bb1bd;border-top-color:#d54b3c;border-bottom-color:#2073b4;border-radius:5px}.hp-circuit p{font-size:12px;color:var(--muted)}.hp-stove{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:14px;background:#fff2df;border:1px solid #eed9b7;border-radius:10px;margin:12px 0}.hp-roomchips{display:flex;flex-wrap:wrap;gap:6px}.hp-roomchips span{padding:5px 9px;border-radius:20px;background:#fff;border:1px solid #e8d1ad;font-size:12px}.hp-link{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:9px 12px;border-left:3px solid #27897a;background:#edf7f4;margin:5px 0;border-radius:6px}.hp-link small{margin-left:auto}.hp-link.conditional{border-left:3px dashed #aa823f;background:#fff8e9}.hp-row{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:10px 2px}.hp-assets{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:12px}.hp-assets article{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);padding:12px;border-radius:9px}.hp-assets p{margin:2px 0}
 .hp-doc-head{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px}.hp-search{padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;min-width:min(100%,280px);color:var(--ink)}.hp-doc-section{background:#fff;border:1px solid var(--line);border-radius:10px;margin:7px 0;overflow:hidden}.hp-doc-section summary{padding:12px 15px;cursor:pointer;font-weight:650}.hp-doc-section[open] summary{background:#e6f4f0;border-bottom:1px solid var(--line)}.hp-doc-body{padding:12px 17px;line-height:1.6;overflow-wrap:anywhere}.hp-doc-section>p{padding:0 15px}.hp-doc-body h4{margin-top:18px}.hp-doc-body ul{padding-left:22px}.hp-doc-body pre{white-space:pre-wrap;background:#f1f5f6;padding:12px;border-radius:8px;font-size:12px;overflow:auto}.hp-doc-body code{background:#eff4f6;padding:1px 3px;font-size:.95em}.hp-doc-body .hp-table{overflow:auto}.hp-doc-body table{width:100%;border-collapse:collapse;font-size:13px;min-width:420px}.hp-doc-body th,.hp-doc-body td{padding:8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.hp-doc-body th{background:#edf4f5}.hp-question{display:flex;gap:10px;align-items:flex-start;border-bottom:1px solid var(--line);padding:9px 0}.hp-question p{margin:0}.hp-question span{color:#ae8128;font-size:19px;line-height:1.1}.hp-empty{padding:20px;margin:8px 0;background:#fff;border-radius:10px;border:1px solid var(--line);color:var(--muted)}
 @media(max-width:700px){.hp-inspector{grid-template-columns:1fr;padding:12px}.hp-nav button{padding:9px 10px}.hp-stats{gap:6px}.hp-stats div{padding:9px}.hp .ha-schema{padding:0}}
+.hp.hp-ready .ha-native-details{display:none}
 </style>
 <main class="hp" id="hp-root">
   <header class="hp-head"><div><h1>Anlagenzentrale</h1><p class="hp-muted">Hydraulik · Gebäude · Dokumentation</p></div><div class="hp-status" id="hp-status" data-live="false"><span class="hp-dot"></span><span id="hp-time">Keine Live-Momentaufnahme</span></div></header>
@@ -33,8 +34,7 @@ const root=document.getElementById('hp-root'),el=id=>root.querySelector('#hp-'+i
 const components=/*COMPONENTS*/{};
 let current=/*INITIAL_DATA*/null,selected='store',last=Date.now();
 let tab='live';
-const shortcuts=['meter','p1','p2','p5','m1','m2','floor','store','ww','tap','circ','solar','balcony','east','west'];
-const hotspots=[['meter',25,165,171,140],['hx',234,167,84,138],['p1',348,190,54,76],['p5',465,190,54,76],['m2',428,374,60,37],['p2',292,402,56,70],['floor',53,505,312,166],['store',530,55,306,596],['ww',852,50,115,60],['tap',900,111,90,90],['circ',859,543,125,124],['solar',900,312,76,182],['balcony',1170,55,200,138],['east',1170,230,200,138],['west',1170,405,200,138],['a1',983,204,54,70],['a2',1031,333,54,65]];
+const shortcuts=Object.keys(components);
 function selectTab(name){
  tab=name;root.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===name)));
  ['live','inventory','doc','questions'].forEach(n=>el(n).hidden=n!==name);
@@ -64,14 +64,12 @@ function selectComponent(key){
 }
 for(const key of shortcuts){const button=document.createElement('button');button.type='button';button.textContent=label(key);button.dataset.hpComponent=key;button.addEventListener('click',()=>selectComponent(key));el('components').append(button);}
 function attachHotspots(){
- const svg=el('diagram').querySelector('.ha-scroll svg');
- if(svg)for(const [key,x,y,w,h] of hotspots){
-  const n=document.createElementNS('http://www.w3.org/2000/svg','rect');for(const [name,v] of Object.entries({x,y,width:w,height:h,rx:9,tabindex:0,role:'button','aria-label':label(key)}))n.setAttribute(name,v);
-  n.classList.add('hp-hotspot');n.dataset.hpComponent=key;
-  const title=document.createElementNS('http://www.w3.org/2000/svg','title');title.textContent=label(key);n.append(title);
-  n.addEventListener('click',()=>selectComponent(key));n.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectComponent(key);}});svg.append(n);
- }
- el('diagram').querySelectorAll('[data-dial]').forEach(n=>{const key=n.dataset.dial==='m1_position'?'m1':'m2';n.setAttribute('tabindex','0');n.setAttribute('role','button');n.addEventListener('click',()=>selectComponent(key));n.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectComponent(key);}});});
+ el('diagram').querySelectorAll('[data-ha-component]').forEach(n=>{
+  const key=n.dataset.haComponent;
+  n.dataset.hpComponent=key;
+  n.addEventListener('click',e=>{e.preventDefault();selectComponent(key);});
+  n.addEventListener('keydown',e=>{if(e.key===' '){e.preventDefault();selectComponent(key);}});
+ });
 }
 function status(){el('status').dataset.live=String(!!current?.fresh);el('time').textContent=current?.fresh?'Aktuell · '+current.at:'Keine aktuelle Momentaufnahme';}
 function receive(data){
@@ -91,7 +89,7 @@ window.handleMessage=receive;
 function filter(){const q=el('search').value.toLocaleLowerCase().trim();let count=0;el('doc-list').querySelectorAll('.hp-doc-section').forEach(d=>{const match=!q||d.textContent.toLocaleLowerCase().includes(q);d.hidden=!match;if(match)count++;if(q&&match)d.open=true;});el('search-result').textContent=q?count+' passende Abschnitte':'';}
 el('search').addEventListener('input',filter);
 el('related').addEventListener('click',()=>{selectTab('doc');el('search').value=components[selected][3];filter();el('search').focus();});
-attachHotspots();status();selectComponent(selected);
+attachHotspots();status();selectComponent(selected);root.classList.add('hp-ready');
 setInterval(()=>{if(current?.fresh&&Date.now()-last>Math.max(30000,Math.min(60,current.interval||5)*3000)){receive({type:'plant-live',html:'<div class="hp-empty">Live-Verbindung unterbrochen. Warte auf die nächste Momentaufnahme.</div>',signals:{},fresh:false,at:'',interval:current.interval});}},2000);
 })();
 </script>

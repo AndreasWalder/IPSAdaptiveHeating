@@ -36,3 +36,5 @@ $html=IPSAHPlantSchema::render($state);
 invCheck(str_contains($html,'Test meter')&&str_contains($html,'Test heat exchanger')&&str_contains($html,'STB 50 °C'),'local inventory rendered');
 invCheck(isset(IPSAHPlantSchema::export($state,$now)['InstallationLive']),'new live diagnostic export');
 echo "OK: inventory, nominal STB exposure, distinct comparable sources, gap-aware store diagnostics, read-only rendering\n";
+
+if(!str_contains(IPSAHPlantInventory::render([],[]),'color:#172e3e;font-size:22px')) throw new RuntimeException('metrics must remain legible on light cards in dark visualizations');

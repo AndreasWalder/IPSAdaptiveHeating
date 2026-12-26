@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/PlantInteraction.php';
 
 /** Read-only HTML-SDK portal. Private documents stay instance-local; no raw HTML or remote resources are executed. */
 final class IPSAHPlantPortal
@@ -62,41 +63,12 @@ final class IPSAHPlantPortal
         return $html?:'<div class="hp-empty">Dokument ist leer.</div>';
     }
 
-    /** Source roles are semantic. A displayed output never establishes actual pump/valve motion. */
-    public static function components(): array
-    {
-        return [
-            'meter'=>['Fernwärmezähler','Gemessene Gesamtstation; kein einzelner Heizkreisverbrauch.',['primary_vl','primary_rl','primary_flow','primary_power','energy'],'Wärmezähler'],
-            'hx'=>['Fernwärme-Wärmetauscher','Primär- und Sekundärkreis hydraulisch getrennt; Einbaulage prüfen.',['s3','s5','primary_vl','primary_rl'],'Wärmetauscher'],
-            'p1'=>['P1 · Führungskreis','Reglerausgang; physischer Pumpenlauf und genaue Position nicht bestätigt.',['p1','s3','s5'],'P1'],
-            'p2'=>['P2 · Fußbodenheizung','Reglerausgang und Vorlauf. Keine Einzelkreismessung.',['p2','s4','s4_target'],'P2'],
-            'p5'=>['P5 · Speicherladung','Reglerausgang; physische Zuordnung separat prüfen.',['p5','ww','store_top'],'P5'],
-            'm1'=>['M1 · Stellventil','Positionswert ist eine Schätzung, keine Wegmessung.',['m1_position','s3','s3_target'],'M1'],
-            'm2'=>['M2 · Mischer','Positionswert ist eine Schätzung, keine Wegmessung.',['m2_position','s4','s4_target'],'M2'],
-            'floor'=>['Fußbodenheizung','Verteiler und Raumgruppen sind im Bestand dokumentiert.',['s4','s4_target','p2'],'FBH'],
-            'store'=>['Schichtspeicher','Temperaturen an vorhandenen Messstellen; keine vollständige Energiebilanz.',['store_top','store_mid','store_bottom','ww'],'Speicher'],
-            'ww'=>['Trinkwasser','Warmwasser-Messstelle; Zirkulationslauf nicht ohne Messung ableitbar.',['ww','ww_target'],'Warmwasser'],
-            'tap'=>['Warmwasserentnahme','Wasserhahn am Trinkwasserausgang. Entnahme und Durchfluss ohne Messung unbekannt.',['ww'],'Warmwasser'],
-            'circ'=>['Trinkwasserzirkulation','Eigenständiges Pumpenprogramm. Symcon berechnet nur die Zeitfreigabe; tatsächlicher Lauf unbekannt.',['ww'],'Zirkulation'],
-            'solar'=>['Solar-Sphärentauscher','Gemeinsamer Solarfluss; keine getrennte Messung je Kollektorfeld.',['solar_flow','solar_power','solar_vl','solar_rl'],'Solar'],
-            'balcony'=>['Solar · Balkon','Kollektor und Ausgang; Teilfluss nur erwartet.',['balcony_temp','a1','bk_vl','bk_rl'],'Balkon'],
-            'east'=>['Solar · Dach Ost','Kollektor und Ventilausgang; tatsächliche Stellung nicht gemessen.',['east_temp','a2','v3','dg_vl','dg_rl'],'Dach Ost'],
-            'west'=>['Solar · Dach West','Kollektor und Ventilausgang; tatsächliche Stellung nicht gemessen.',['west_temp','a2','v4','dg_vl','dg_rl'],'Dach West'],
-            'a1'=>['A1 · Solarpumpe Balkon','Ausgangsmeldung, nicht bestätigter Lauf.',['a1','balcony_temp','solar_flow'],'A1'],
-            'a2'=>['A2 · Solarpumpe Dach','Ausgangsmeldung, nicht bestätigter Lauf.',['a2','solar_flow','v3','v4'],'A2']
-        ];
-    }
+    public static function components(): array {return IPSAHPlantInteraction::components();}
     public static function payload(string $html,array $state,int $now): array
     {
         $at=strtotime($state['At']??'');$interval=max(5,min(60,(int)($state['ReadIntervalSeconds']??5)));
         $fresh=$at!==false&&$at<=$now&&$now-$at<=max(30,$interval*3)&&!empty($state['Signals'])&&($state['State']??'')!=='Unavailable';
-        $signals=[];
-        if($fresh)foreach(IPSAHPlantSchema::specs() as $key=>$spec){
-            $s=$state['Signals'][$key]??[];$v=$s['Value']??null;
-            $ok=!empty($s['Fresh'])&&is_numeric($v);
-            $signals[$key]=['label'=>$spec[0],'value'=>$ok?($spec[5]?((float)$v===1.0?'EIN-Meldung':'AUS-Meldung'):trim(number_format((float)$v,$spec[4],',','.').' '.$spec[3])):'—',
-                'status'=>$ok?'Aktuell':($s['State']??'Keine Quelle'),'source'=>$ok?(int)($s['ID']??0):null];
-        }
+        $signals=$fresh?IPSAHPlantInteraction::signals($state):[];
         return ['type'=>'plant-live','html'=>$fresh?$html:'<div class="hp-empty">'.self::e($state['Detail']??'Keine aktuelle Anlagenmomentaufnahme. Live-Anlagenschema und private Zuordnung prüfen.').'</div>',
             'signals'=>$signals,'circulation'=>$fresh?($state['CirculationProgram']??[]):[],'at'=>$fresh?date('d.m.Y H:i:s',$at):'','fresh'=>$fresh,'interval'=>$interval];
     }

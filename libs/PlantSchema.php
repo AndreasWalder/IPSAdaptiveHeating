@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__.'/PlantInventory.php';
 require_once __DIR__.'/PlantDetails.php';
 require_once __DIR__.'/CirculationProgram.php';
+require_once __DIR__.'/PlantInteraction.php';
 require_once __DIR__.'/PrivateInstallation.php';
 
 /**
@@ -270,7 +271,11 @@ final class IPSAHPlantSchema
         if ($template===false) throw new RuntimeException('Anlagenschema-Vorlage fehlt.');
         $tokens=[];
         foreach ($state['Tokens'] as $key=>$value) $tokens['{{'.$key.'}}']=htmlspecialchars((string)$value,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
+        $prefix='ha-component-'.max(0,(int)($state['VisualizationInstance']??0));
+        $tokens['{{interaction_prefix}}']=$prefix;
         $html=strtr($template,$tokens);
+        $html=str_replace('<!--NATIVE_HOTSPOTS-->',IPSAHPlantInteraction::hotspots($state,$prefix),$html);
+        $html=str_replace('<!--NATIVE_DETAILS-->',IPSAHPlantInteraction::details($state,$prefix),$html);
         $html=str_replace('<!--CIRCULATION_WINDOWS-->',IPSAHCirculationProgram::inlineWindows($state['CirculationProgram']??[]),$html);
         $html=str_replace('<!--CIRCULATION_PROGRAM-->',IPSAHCirculationProgram::render($state['CirculationProgram']??[]),$html);
         $html=str_replace('<!--PLANT_DETAILS-->',IPSAHPlantDetails::render($state['PlantDetails']??[]),$html);

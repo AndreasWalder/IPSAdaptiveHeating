@@ -109,6 +109,7 @@ $m->ApplyChanges();
 schemaModuleCheck(count($m->portalMessages)>0,'SDK transport accepts JSON string during ApplyChanges');
 schemaModuleCheck($m->visualizationType===1&&str_contains($m->GetVisualizationTile(),'Private documentation')&&end($m->portalMessages)['type']==='plant-live','optional SDK tile and live payload');
 schemaModuleCheck(str_contains($m->values['PlantSchema'],'ha-schema'),'original live variable remains');
+schemaModuleCheck(str_contains($m->values['PlantSchema'],'href="#ha-component-99998-p2"')&&str_contains($m->values['PlantSchema'],'id="ha-component-99998-p2"'),'main schema has native interactive links');
 schemaModuleCheck(end($m->portalMessages)['circulation']['WindowActive']===true&&end($m->portalMessages)['circulation']['ActualRun']===null,'schedule projection only');
 $m->properties['RootID']=12345;$m->ApplyChanges();
 schemaModuleCheck($m->timers['PlantSchemaTimer']['Interval']===0&&!str_contains($m->values['PlantSchema'],'class="running'),'different root never auto maps');

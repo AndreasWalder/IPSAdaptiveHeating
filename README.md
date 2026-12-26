@@ -1,4 +1,4 @@
-# IPSAdaptiveHeating 0.37 (Build 38)
+# IPSAdaptiveHeating 0.38 (Build 39)
 
 Lokale Heizungsanalyse für IP-Symcon ab 8.1. Die bestehende KNX-Grundregelung bleibt unverändert. Dieses Projekt liest Messwerte, erstellt Wochenplanentwürfe und diagnostische Empfehlungen, steuert aber keine Heizungsaktoren, Pumpen, Mischer oder Wärmeerzeuger an.
 
@@ -18,6 +18,12 @@ Lokale Heizungsanalyse für IP-Symcon ab 8.1. Die bestehende KNX-Grundregelung b
 - Kachelofen-Monitoring über bestehenden dekodierten MQTT-Snapshot; zeitlich qualifizierte AFD-Abbrandbeobachtungen mit Raumtemperaturvergleichen.
 - HTML-Raumübersicht, Live-Schema, Gesamtanalyse als verlustfreies JSON mit Größenbegrenzung und separate kompakte AFD-Brücke.
 - Keine API-Aufrufe, keine KI-Kosten, keine Fremdvariablen-Schreibzugriffe.
+
+## Neu in Version 0.38
+
+- Interaktion direkt in `Anlagenschema – Live` (Widget Heizung & Solarthermie): SVG-Hover-Vorschau, lokale Fragmentlinks und native aufklappbare Komponenten-Messwerte, auch ohne JavaScript.
+- Die HTML-SDK-Kachel nutzt dieselben interaktiven SVG-Flächen, zeigt Details im Inspector und verknüpft die private Dokumentation. Bei normalen Webinhalten kann ein Update der HTML-Variable den offenen Zustand zurücksetzen. Die SDK-Kachel hält die Auswahl über Live-Updates.
+- Explizite Textfarben für die Regelkreis- und Anlagenbestandskarten in dunkler Visualisierung.
 
 ## Neu in Version 0.37
 

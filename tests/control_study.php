@@ -31,3 +31,5 @@ $x=IPSAHAFDArchive::analyze($data,$start,$start+240,60,$tz);
 cs($x['PartialObservationCount']===1&&$x['ObservedStarts']===0&&$x['ObservedCompleted']===0&&$x['LastIgnition']===null,'mid-cycle partial does not invent starts');
 cs($x['PartialObservations'][0]['FirstObservedAt']===$start&&!$x['PartialObservations'][0]['StartConfirmed'],'partial first observed is not start');
 echo "OK: control targets, gaps, signed lead/lag, storage context, STB timeline, AFD fragments\n";
+
+if(!str_contains(IPSAHControlStudy::render(['FloorTargetC'=>42]),'background:#ffffff;color:#172e3e')) throw new RuntimeException('control panel contrast');

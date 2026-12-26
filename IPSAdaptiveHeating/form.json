@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.37 · Anlagenvisu: JSON-Transport korrigiert, Zirkulationszeiten direkt am Pumpensymbol. Nur Analyse."
+      "caption": "V0.38 · Interaktives Hauptschema: Hover und Komponentendetails, kontrastreiche Übersichten. Nur Analyse."
     },
     {
       "type": "SelectObject",
