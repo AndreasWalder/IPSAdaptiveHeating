@@ -11,7 +11,7 @@ final class IPSAHAFDArchive
         'snapshot_valid'=>[0,1],'snapshot_lastAttemptOk'=>[0,1]];
     private const OFFSETS=[0,1,2,4,6,8];
     private const MAX_EPISODES=24;
-    private const MAX_ROWS=60000;
+    private const MAX_ROWS=60*1000;
 
     public static function phase(int $code): string
     {
@@ -76,12 +76,55 @@ final class IPSAHAFDArchive
         return $data;
     }
 
+    /** Conservative budget for all simultaneously retained raw rows, interval rows and
+     * derived sequence samples. Leave 16 MiB for the remainder of the heating report.
+     * The global PHP limit is never changed. */
+    public static function memoryBudget(string $configuredLimit,int $allocated): array
+    {
+        $limit=trim($configuredLimit);
+        if ($limit==='-1') $bytes=null;
+        elseif (preg_match('/^(\d+)\s*([KMG]?)$/iD',$limit,$m)) {
+            $factor=match(strtoupper($m[2])){'K'=>1024,'M'=>1024*1024,'G'=>1024*1024*1024,default=>1};
+            $bytes=(int)min(PHP_INT_MAX,(float)$m[1]*$factor);
+        } else $bytes=64*1024*1024; // conservative fallback for an unknown format
+        $reserve=16*1024*1024;
+        $rowBudget=$bytes===null?self::MAX_ROWS:min(self::MAX_ROWS,intdiv(max(0,$bytes-$allocated-$reserve),2048));
+        return ['LimitBytes'=>$bytes,'AllocatedBytes'=>$allocated,'ReservedBytes'=>$reserve,'MaxTotalRows'=>$rowBudget];
+    }
+
+    /** Try the original window first; retry only on a proven budget limit, not a
+     * missing or faulty archive. Every accepted series covers the same query window.
+     * A rejected attempt releases all of its rows before the next attempt. */
+    public static function boundedHistories(array $sources,callable $load,int $requestedStart,int $end,int $budget): array
+    {
+        $starts=array_values(array_unique(array_map(static fn($seconds)=>max($requestedStart,$end-$seconds),[$end-$requestedStart,7*24*3600,3*24*3600,24*3600,6*3600])));
+        $attempts=[];
+        if ($budget<1||$end<=$requestedStart) return ['Data'=>[],'Start'=>$requestedStart,'Rows'=>0,'State'=>'MemoryBudgetExceeded','Attempts'=>[]];
+        foreach ($starts as $start) {
+            $data=[];$rows=0;$exceeded=false;$missing=[];
+            foreach (array_merge(self::REQUIRED,['operationCycles']) as $key) {
+                $log=$sources[$key]??[];
+                if (($log['State']??null)!=='Enabled') {if(in_array($key,self::REQUIRED,true))$missing[]=$key;continue;}
+                $remaining=$budget-$rows;
+                if ($remaining<1) {$exceeded=true;break;}
+                try {$h=$load((int)$log['ArchiveID'],(int)$log['VariableID'],$start,$remaining);}
+                catch(Throwable $e){$h=null;}
+                if (!empty($h['RowBudgetExceeded'])||count($h['Rows']??[])>$remaining) {$exceeded=true;unset($h);break;}
+                if (!is_array($h)||empty($h['QueryComplete'])) {if(in_array($key,self::REQUIRED,true))$missing[]=$key;unset($h);continue;}
+                $data[$key]=$h['Rows'];$rows+=count($h['Rows']);unset($h);
+            }
+            $attempts[]=['Start'=>$start,'Rows'=>$rows,'BudgetExceeded'=>$exceeded,'MissingSeries'=>$missing];
+            if (!$exceeded) return ['Data'=>$data,'Start'=>$start,'Rows'=>$rows,'State'=>$missing?'IncompleteArchive':($start===$requestedStart?'RequestedWindow':'ReducedWindow'),'Attempts'=>$attempts];
+            unset($data);
+        }
+        // Never reconstruct from arbitrarily truncated individual signal histories.
+        return ['Data'=>[],'Start'=>$requestedStart,'Rows'=>0,'State'=>'MemoryBudgetExceeded','Attempts'=>$attempts];
+    }
+
     private static function segments(array $rows,int $start,int $end,float $low,float $high): array
     {
-        // Archive boolean values can be returned as bool, int or numeric string.
-        foreach ($rows as &$r) if (is_bool($r['Value']??null)) $r['Value']=(int)$r['Value'];
-        unset($r);
-        return IPSAHPlantDiagnostics::intervals($rows,$start,$end,$low,$high);
+        // Convert only the scalar currently being inspected. Do not copy every archive row.
+        return IPSAHPlantDiagnostics::intervals($rows,$start,$end,$low,$high,true);
     }
 
     private static function at(array $segments,int $ts): ?float
@@ -364,3 +407,4 @@ final class IPSAHAFDArchive
         return $base;
     }
 }
+

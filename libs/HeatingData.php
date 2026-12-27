@@ -172,18 +172,25 @@ final class IPSAdaptiveHeatingData
         return ['Rooms'=>$result,'OutdoorIDs'=>array_values($outdoor),'UnassignedIDs'=>array_values(array_diff(array_keys($vars),array_keys($assigned)))];
     }
 
-    public static function history(int $archive,int $id,int $start,int $end,int $learningStart=0): array
+    public static function history(int $archive,int $id,int $start,int $end,int $learningStart=0,?int $maxRows=null): array
     {
+        if ($maxRows!==null&&$maxRows<1) return ['Rows'=>[],'QueryComplete'=>false,'BoundaryRecordUsed'=>false,'RowBudgetExceeded'=>true];
         $rows=[]; $complete=true; $windows=[];
+        $budgetExceeded=static fn()=>['Rows'=>[],'QueryComplete'=>false,'BoundaryRecordUsed'=>false,'RowBudgetExceeded'=>true];
         for ($t=$start;$t<=$end;$t+=86400) $windows[]=[$t,min($t+86399,$end)];
         while ($windows) {
             [$a,$b]=array_pop($windows);
-            try { $part=AC_GetLoggedValues($archive,$id,$a,$b,10000); }
+            // Limit the next allocation as well as the accumulated result. A bounded
+            // read must never masquerade as a complete window if its budget runs out.
+            $limit=$maxRows===null?10*1000:min(1000,max(1,$maxRows-count($rows)+1));
+            try { $part=AC_GetLoggedValues($archive,$id,$a,$b,$limit); }
             catch(Throwable $e) { $complete=false; continue; }
             if (!is_array($part)) { $complete=false; continue; }
-            if (count($part)>=10000&&$a<$b) { $m=intdiv($a+$b,2); $windows[]=[$a,$m]; $windows[]=[$m+1,$b]; continue; }
-            if (count($part)>=10000) $complete=false;
+            if ($maxRows!==null&&count($part)>$maxRows-count($rows)) return $budgetExceeded();
+            if (count($part)>=$limit&&$a<$b) { $m=intdiv($a+$b,2); $windows[]=[$a,$m]; $windows[]=[$m+1,$b]; unset($part); continue; }
+            if (count($part)>=$limit) $complete=false;
             foreach ($part as $r) if ($r['TimeStamp']>=$start&&$r['TimeStamp']<=$end) $rows[]=$r;
+            unset($part);
         }
         // Symcon logs changes, not repeated updates. Read one boundary record only
         // to account for its documented duration inside the requested window.
@@ -195,6 +202,7 @@ final class IPSAdaptiveHeatingData
                 if (is_array($prior)&&isset($prior[0]['TimeStamp'],$prior[0]['Duration'])) {
                     $r=$prior[0]; $ts=(int)$r['TimeStamp'];
                     if ($ts<$start&&$ts>=$learningStart&&$ts+max(0,(int)$r['Duration'])>$start) {
+                        if ($maxRows!==null&&count($rows)>=$maxRows) return $budgetExceeded();
                         $rows[]=$r; $anchor=true;
                     }
                 }
@@ -225,3 +233,4 @@ final class IPSAdaptiveHeatingData
             'CurrentZeroHours'=>$prevEnd!==null&&$end-$prevEnd<=300?round($run/3600,2):null];
     }
 }
+

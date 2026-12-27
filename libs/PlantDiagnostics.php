@@ -5,12 +5,13 @@ declare(strict_types=1);
 final class IPSAHPlantDiagnostics
 {
     // Half-open, bounded intervals. Respect documented archive durations and gaps.
-    public static function intervals(array $rows,int $start,int $end,float $low,float $high): array
+    public static function intervals(array $rows,int $start,int $end,float $low,float $high,bool $coerceBoolean=false): array
     {
         usort($rows,static fn($a,$b)=>$a['TimeStamp']<=>$b['TimeStamp']);
         $out=[];
         foreach ($rows as $i=>$r) {
             $v=$r['Value']??null;
+            if ($coerceBoolean&&is_bool($v)) $v=(int)$v;
             if (!is_numeric($v)||!is_finite((float)$v)||$v<$low||$v>$high) continue;
             $ts=(int)$r['TimeStamp'];$a=max($start,$ts);
             $b=min($end,$ts+max(0,(int)($r['Duration']??0)),(int)($rows[$i+1]['TimeStamp']??$end));
@@ -475,3 +476,4 @@ final class IPSAHPlantDiagnostics
             'CounterfactualValidated'=>false,'Limitation'=>'Vergleich unter gleicher gespeicherter Zuordnung und Planung, nicht unter verifiziert identischen Live-ECL-Einstellungen. Keine Bodentemperaturmessung.','WriteEnabled'=>false]];
     }
 }
+

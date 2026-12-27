@@ -1,0 +1,27 @@
+name: AFD archive 64 MiB memory regression
+on:
+  pull_request:
+    paths:
+      - 'libs/**'
+      - 'IPSAdaptiveHeating/**'
+      - 'tests/**'
+      - '.github/workflows/afd-memory-budget.yml'
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  memory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+      - name: PHP syntax and 64 MiB regression
+        run: |
+          php -l libs/HeatingData.php
+          php -l libs/PlantDiagnostics.php
+          php -l libs/AFDArchive.php
+          php -l libs/HafnertecAFD.php
+          php -l IPSAdaptiveHeating/module.php
+          php -d memory_limit=64M tests/test_afd_archive_memory_budget.php
