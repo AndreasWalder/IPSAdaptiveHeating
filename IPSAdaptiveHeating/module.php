@@ -1164,22 +1164,50 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 }
                 // The raw phase mapping is verified for the installed 0.3.0 protocol.
                 $protocolOK=($afd['Meta']['schema']??null)===1&&($afd['Meta']['version']??null)==='0.3.0';
-                if ($protocolOK) $histories=IPSAHAFDArchive::readHistories($sources,
-                    static fn(int $archive,int $id)=>IPSAdaptiveHeatingData::history($archive,$id,$afdStart,$end,$learningStart));
-                $roomSegments=[];
-                if ($histories) foreach ($rows as $room) {
-                    if (!isset($relations[$room['Room']])) continue;
-                    $h=$get((int)$room['SensorID']);
-                    if ($h['QueryComplete']) $roomSegments[$room['Room']]=IPSAHPlantDiagnostics::intervals($h['Rows'],$start,$end,0,45);
+                $requestedAfdStart=$afdStart;
+                $memory=IPSAHAFDArchive::memoryBudget((string)ini_get('memory_limit'),memory_get_usage(true));
+                $selection=$protocolOK?IPSAHAFDArchive::boundedHistories($sources,
+                    static fn(int $archive,int $id,int $from,int $maxRows)=>IPSAdaptiveHeatingData::history($archive,$id,$from,$end,$learningStart,$maxRows),
+                    $requestedAfdStart,$end,$memory['MaxTotalRows']):
+                    ['Data'=>[],'Start'=>$requestedAfdStart,'Rows'=>0,'State'=>'ProtocolUnavailable','Attempts'=>[]];
+                $histories=$selection['Data'];unset($selection['Data']);
+                $afdStart=$selection['Start'];
+                $roomSegments=[];$outdoorSegments=[];$omittedContext=[];
+                $remaining=max(0,$memory['MaxTotalRows']-$selection['Rows']);
+                // Reuse already-read 7-day room/outdoor histories. No unbounded archive
+                // request after the memory budget has been established.
+                if (in_array($selection['State'],['RequestedWindow','ReducedWindow'],true)) {
+                    foreach ($rows as $room) {
+                        if (!isset($relations[$room['Room']])) continue;
+                        $h=$cache[(int)$room['SensorID']]??[];
+                        if (empty($h['QueryComplete'])) continue;
+                        $n=count($h['Rows']);
+                        if ($n>$remaining) {$omittedContext[]=$room['Room'];continue;}
+                        $remaining-=$n;
+                        $roomSegments[$room['Room']]=IPSAHPlantDiagnostics::intervals($h['Rows'],max($start,$afdStart),$end,0,45);
+                    }
+                    $outdoorHistory=$cache[(int)$central['OutdoorID']['ID']]??[];
+                    if (!empty($outdoorHistory['QueryComplete'])) {
+                        $n=count($outdoorHistory['Rows']);
+                        if ($n<=$remaining) {
+                            $remaining-=$n;
+                            $outdoorSegments=IPSAHPlantDiagnostics::intervals($outdoorHistory['Rows'],max($start,$afdStart),$end,-60,60);
+                        } else $omittedContext[]='Außentemperatur';
+                    }
                 }
-                $outdoorHistory=$histories?$get((int)$central['OutdoorID']['ID']):['QueryComplete'=>false,'Rows'=>[]];
-                $outdoorSegments=IPSAHPlantDiagnostics::intervals($outdoorHistory['QueryComplete']?$outdoorHistory['Rows']:[],$start,$end,-60,60);
                 $afdArchive=IPSAHAFDArchive::analyze($histories,$afdStart,$end,(int)($afd['Meta']['pollIntervalSeconds']??0),
                     $now->getTimezone(),$roomSegments,$counter,$outdoorSegments,$relations);
                 foreach ($sources as $key=>&$log) if (!empty($log['Required'])||$key==='operationCycles') $log['HistoryReadState']=isset($histories[$key])?'CompleteQuery':($log['State']==='Enabled'?'NotReadOrIncomplete':'Unavailable');
-                unset($log);
+                unset($log,$histories,$roomSegments,$outdoorSegments,$outdoorHistory,$h);
                 $afdArchive['ArchiveLogging']=$sources;
-                $afdArchive['ArchiveAt']=$archiveAt;$afdArchive['RoomEnergyContextStart']=$start;
+                $afdArchive['ArchiveAt']=$archiveAt;$afdArchive['RoomEnergyContextStart']=max($start,$afdStart);
+                $afdArchive['HistoryMemory']=$memory+['RequestedStart'=>$requestedAfdStart,'ActualStart'=>$selection['State']==='MemoryBudgetExceeded'?null:$afdStart,
+                    'State'=>$selection['State'],'RowsRead'=>$selection['Rows'],'Attempts'=>$selection['Attempts'],'OmittedContext'=>$omittedContext];
+                if ($selection['State']==='ReducedWindow'||$afdStart>$requestedAfdStart)
+                    $afdArchive['Detail'].=' Archivzeitraum wegen PHP-Speicherbudget verkürzt; keine vollständige Monatsstatistik.';
+                if ($selection['State']==='MemoryBudgetExceeded')
+                    $afdArchive['Detail'].=' AFD-Archiv wegen PHP-Speicherbudget nicht ausgewertet; übrige Heizungsanalyse läuft weiter.';
+                if ($omittedContext) $afdArchive['Detail'].=' Zusatzkontext teilweise aus Speichergründen ausgelassen.';
                 if (!$protocolOK) $afdArchive['ProtocolReview']='Unbekannte AFD-Firmware/Schema; bitte Statuscodierung prüfen.';
                 $signature=IPSAHAFDArchive::signature($afd,$profiles,$this->afdArchiveContext(),$relations);
                 $afdArchive['SourceSignature']=$signature;
@@ -1256,6 +1284,11 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 $report['StorageDiagnostics']=$storeArchive;
             }
             $report['PrioritizedIssues']=IPSAHProgress::issues($report);
+            $afdMemory=$report['HafnertecAFD']['ArchiveHistory']['HistoryMemory']??[];
+            if (in_array($afdMemory['State']??'', ['ReducedWindow','MemoryBudgetExceeded'],true)||!empty($afdMemory['OmittedContext']))
+                $report['PrioritizedIssues'][]=['Priority'=>'Info','Scope'=>'Kachelofen','Code'=>'AFD_ARCHIVE_MEMORY_BUDGET',
+                    'Detail'=>'AFD-Archivzeitraum oder Zusatzkontext speicherbedingt begrenzt; Details unter HafnertecAFD / ArchiveHistory / HistoryMemory. Keine vollständige Monatsstatistik bestätigt.'];
+
             $extended=$report['Danfoss']['ExtendedAnalysis']??[];
             $control=$report['Danfoss']['ControlStudy']??[];
             if (($control['HeatingSendOffLive']??null)===true||($control['TargetGapObserved']??null)===true)
@@ -1579,3 +1612,4 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         return $html.'<p style="font-size:12px">Bodentemperatur wird nicht gemessen. Prognose ist ein historischer Test. Keine automatische Ansteuerung.</p></div>';
     }
 }
+

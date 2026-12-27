@@ -280,6 +280,13 @@ final class IPSAHHafnertecAFD
                 $html.='<div style="padding:8px;background:#fff4e8;border-radius:8px"><small>'.$esc($label).'</small><strong style="display:block;font-size:21px">'.$esc($cp['ObservedIncrements']??'–').'</strong><small>Zählerschritte beobachtet</small><br><small>'.$esc($period['ObservedStarts']??'–').' Phasenstarts · '.$num($period['CoveragePercent']??null).'% Abdeckung</small></div>';
             }
             $html.='</div>';
+            $memory=$archive['HistoryMemory']??[];
+            if ($memory) {
+                if (($memory['State']??'')==='MemoryBudgetExceeded')
+                    $html.='<p style="color:#a05a20"><b>Phasenarchiv vorübergehend nicht ausgewertet:</b> PHP-Speicherbudget erreicht. Übrige Heizungsanalyse unabhängig.</p>';
+                elseif (is_int($memory['ActualStart']??null))
+                    $html.='<p><b>Ausgewertetes Phasenfenster:</b> '.$esc($at($memory['ActualStart'])).' bis '.$esc($at($archive['End']??null)).($memory['ActualStart']>($memory['RequestedStart']??$memory['ActualStart'])?' · speicherbedingt verkürzt; keine vollständige Monatsstatistik':'').'</p>';
+            }
             $latest=$cycles['Total']['LatestIncreaseAt']??null;
             $html.='<p>Letzte Zählererhöhung: <b>'.$esc($at($latest)).'</b> · Zählersprünge: '.$esc($cycles['Total']['JumpEvents']??'–').' · Rücksetzungen: '.$esc($cycles['Total']['ResetEvents']??'–').'</p>';
             if ($valid&&isset($m['operationCycles'],$cycles['LastValue'])&&$m['operationCycles']>$cycles['LastValue'])
@@ -337,3 +344,4 @@ final class IPSAHHafnertecAFD
         return $html.'<p style="font-size:12px;color:#607486;margin:10px 0 0">Wärmeverbund und beobachtete Temperaturänderung; keine gemessene Ofenleistung oder Fernwärmeeinsparung. Statusphase ist keine Sicherheitsfreigabe.</p></div>';
     }
 }
+
