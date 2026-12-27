@@ -32,6 +32,36 @@ check($one['QueryComplete']&&count($one['Rows'])===11,'small exact query remains
 check(IPSAHPlantDiagnostics::intervals([['TimeStamp'=>100,'Duration'=>60,'Value'=>true]],100,160,0,1)===[],'existing numeric-only behavior preserved');
 check(IPSAHPlantDiagnostics::intervals([['TimeStamp'=>100,'Duration'=>60,'Value'=>true]],100,160,0,1,true)===[['A'=>100,'B'=>160,'V'=>1.0]],'boolean conversion without row copy');
 
+// A bounded LRU must retain exact complete results, not truncate them to
+// its capacity. Evicted histories are queried again at the same fixed window.
+$cache=new IPSAHHistoryCache(5,2);$calls=[];
+$fetch=static function(int $id)use(&$calls):array {
+    $calls[$id]=($calls[$id]??0)+1;
+    return ['Rows'=>array_fill(0,$id===9?8:3,['TimeStamp'=>100,'Duration'=>60,'Value'=>$id]),'QueryComplete'=>true];
+};
+$first=$cache->get(1,$fetch);$cache->get(2,$fetch);
+check($cache->get(2,$fetch)['QueryComplete']&&$calls[2]===1,'cache hit reuses complete archive result');
+check($cache->get(1,$fetch)===$first&&$calls[1]===2,'evicted archive reloaded without losing data');
+check(count($cache->get(9,$fetch)['Rows'])===8,'large history passed through intact');
+$cache->get(9,$fetch);
+check($calls[9]===2&&$cache->metrics()['Rows']<=5,'oversized archive not retained');
+$cache->clear();
+check($cache->metrics()['Rows']===0&&$cache->metrics()['Entries']===0,'clear releases cached histories');
+unset($first,$cache);
+
+// Emulate many separate 7-day histories. Each archive row is a distinct
+// array; prior build held every one for the entire analysis execution.
+$cache=new IPSAHHistoryCache();
+for($i=1;$i<=48;$i++){
+    $cache->get($i,static function(int $id):array{
+        $rows=[];for($j=0;$j<2000;$j++)$rows[]=['TimeStamp'=>$j*60,'Duration'=>60,'Value'=>$id+$j/100];
+        return ['Rows'=>$rows,'QueryComplete'=>true];
+    });
+}
+check($cache->metrics()['Rows']<=8*1000&&$cache->metrics()['Evictions']>0,'large whole-house archive cache stays bounded');
+$cache->clear();unset($cache);
+if(function_exists('gc_mem_caches'))gc_mem_caches();
+
 // Emulate memory already occupied by seven-day room and plant archives.
 // The entire test runs with memory_limit=64M in CI.
 $padding=str_repeat('x',28*1024*1024);

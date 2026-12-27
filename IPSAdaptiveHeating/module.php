@@ -736,7 +736,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
             $previous=$history?[]:(IPSAHDiagnosticReport::decodeStored($this->GetValue('Analysis')));
             $archiveAt=$history?$now->format(DATE_ATOM):($previous['At']??null);
             $previousRows=array_column($previous['Rooms']??[],null,'Room');
-            $cache=[]; $logging=[];
+            $cache=new IPSAHHistoryCache(); $logging=[];
             $checkLogging=static function(int $id) use (&$logging,$archives): array {
                 if (isset($logging[$id])) return $logging[$id];
                 $state='NotConfigured'; $selected=null;
@@ -751,15 +751,16 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 }
                 return $logging[$id]=['VariableID'=>$id,'State'=>$state,'ArchiveID'=>$selected];
             };
-            $get=static function(int $id) use (&$cache,$checkLogging,$start,$end,$learningStart): array {
+            $get=static function(int $id) use ($cache,$checkLogging,$start,$end,$learningStart): array {
                 if (!$id) return ['Rows'=>[],'QueryComplete'=>false];
-                if (isset($cache[$id])) return $cache[$id];
-                $state=$checkLogging($id);
-                if ($state['State']==='Enabled') {
-                    try { return $cache[$id]=IPSAdaptiveHeatingData::history($state['ArchiveID'],$id,$start,$end,$learningStart); }
-                    catch(Throwable $e) {}
-                }
-                return $cache[$id]=['Rows'=>[],'QueryComplete'=>false,'BoundaryRecordUsed'=>false];
+                return $cache->get($id,static function(int $id) use ($checkLogging,$start,$end,$learningStart): array {
+                    $state=$checkLogging($id);
+                    if ($state['State']==='Enabled') {
+                        try { return IPSAdaptiveHeatingData::history($state['ArchiveID'],$id,$start,$end,$learningStart); }
+                        catch(Throwable $e) {}
+                    }
+                    return ['Rows'=>[],'QueryComplete'=>false,'BoundaryRecordUsed'=>false];
+                });
             };
             $weather=[];$weatherBins=[];
             foreach ($discovery['Weather'] as $kind=>$entries) {
@@ -1151,6 +1152,15 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                     foreach ($report['Danfoss']['ExtendedAnalysis']['ContextArchiveSources']??[] as $role=>$log) if (($log['State']??'Enabled')!=='Enabled'&&($log['VariableID']??0)>1) $report['ArchiveChecklist'][]=array_merge($log,['Room'=>'Zentral','Role'=>$role]);
                 }
             }
+            // The room and plant calculations above are finished; preserve their derived
+            // report and station counter, but release raw histories and transient time bins.
+            // Later storage reads can repopulate the bounded cache as needed.
+            $archiveMemoryBeforeRelease=memory_get_usage(true);$archiveCacheMetrics=$cache->metrics();
+            $cache->clear();
+            unset($th,$dh,$h,$targetHistory,$outHistory,$flowHistory,$energyHistory,$tankHistory,$mf,$longEnergy,
+                $flowSegments,$signalSegments,$controlSignals,$tempBins,$targetBins,$demandBins,$heatBins,$plantDemandBins,
+                $weatherBins,$outBins,$flowBins,$pumpBins,$tankBins,$studyBins,$studyDemand,$demand,$scan,$b);
+            if (function_exists('gc_mem_caches')) gc_mem_caches();
             // Long AFD history uses only archived, sequence-qualified captures.
             // Query on history scans, retain only bounded derived data for live scans/Alexa.
             if ($history&&$this->ReadPropertyBoolean('AFDEnabled')&&!empty($afd['SourceIDs'])) {
@@ -1174,25 +1184,32 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 $afdStart=$selection['Start'];
                 $roomSegments=[];$outdoorSegments=[];$omittedContext=[];
                 $remaining=max(0,$memory['MaxTotalRows']-$selection['Rows']);
-                // Reuse already-read 7-day room/outdoor histories. No unbounded archive
-                // request after the memory budget has been established.
+                // Raw room/plant histories have been released. Retrieve context only
+                // inside the accepted AFD window and only within its remaining budget.
+                $contextStart=max($start,$afdStart);
+                $readContext=static function(int $id,int $budget) use ($checkLogging,$contextStart,$end,$learningStart): array {
+                    if ($budget<1) return ['Rows'=>[],'QueryComplete'=>false,'RowBudgetExceeded'=>true];
+                    $source=$checkLogging($id);
+                    if ($source['State']!=='Enabled') return ['Rows'=>[],'QueryComplete'=>false];
+                    try {return IPSAdaptiveHeatingData::history((int)$source['ArchiveID'],$id,$contextStart,$end,$learningStart,$budget);}
+                    catch(Throwable $e){return ['Rows'=>[],'QueryComplete'=>false];}
+                };
                 if (in_array($selection['State'],['RequestedWindow','ReducedWindow'],true)) {
                     foreach ($rows as $room) {
                         if (!isset($relations[$room['Room']])) continue;
-                        $h=$cache[(int)$room['SensorID']]??[];
-                        if (empty($h['QueryComplete'])) continue;
-                        $n=count($h['Rows']);
-                        if ($n>$remaining) {$omittedContext[]=$room['Room'];continue;}
-                        $remaining-=$n;
-                        $roomSegments[$room['Room']]=IPSAHPlantDiagnostics::intervals($h['Rows'],max($start,$afdStart),$end,0,45);
+                        $h=$readContext((int)$room['SensorID'],$remaining);
+                        if (!empty($h['RowBudgetExceeded'])) {$omittedContext[]=$room['Room'];unset($h);continue;}
+                        if (!empty($h['QueryComplete'])) {
+                            $remaining-=count($h['Rows']);
+                            $roomSegments[$room['Room']]=IPSAHPlantDiagnostics::intervals($h['Rows'],$contextStart,$end,0,45);
+                        }
+                        unset($h);
                     }
-                    $outdoorHistory=$cache[(int)$central['OutdoorID']['ID']]??[];
-                    if (!empty($outdoorHistory['QueryComplete'])) {
-                        $n=count($outdoorHistory['Rows']);
-                        if ($n<=$remaining) {
-                            $remaining-=$n;
-                            $outdoorSegments=IPSAHPlantDiagnostics::intervals($outdoorHistory['Rows'],max($start,$afdStart),$end,-60,60);
-                        } else $omittedContext[]='Außentemperatur';
+                    $outdoorHistory=$readContext((int)$central['OutdoorID']['ID'],$remaining);
+                    if (!empty($outdoorHistory['RowBudgetExceeded'])) $omittedContext[]='Außentemperatur';
+                    elseif (!empty($outdoorHistory['QueryComplete'])) {
+                        $remaining-=count($outdoorHistory['Rows']);
+                        $outdoorSegments=IPSAHPlantDiagnostics::intervals($outdoorHistory['Rows'],$contextStart,$end,-60,60);
                     }
                 }
                 $afdArchive=IPSAHAFDArchive::analyze($histories,$afdStart,$end,(int)($afd['Meta']['pollIntervalSeconds']??0),
@@ -1202,7 +1219,8 @@ class IPSAdaptiveHeating extends IPSModuleStrict
                 $afdArchive['ArchiveLogging']=$sources;
                 $afdArchive['ArchiveAt']=$archiveAt;$afdArchive['RoomEnergyContextStart']=max($start,$afdStart);
                 $afdArchive['HistoryMemory']=$memory+['RequestedStart'=>$requestedAfdStart,'ActualStart'=>$selection['State']==='MemoryBudgetExceeded'?null:$afdStart,
-                    'State'=>$selection['State'],'RowsRead'=>$selection['Rows'],'Attempts'=>$selection['Attempts'],'OmittedContext'=>$omittedContext];
+                    'State'=>$selection['State'],'RowsRead'=>$selection['Rows'],'Attempts'=>$selection['Attempts'],'OmittedContext'=>$omittedContext,
+                    'BeforeReleaseBytes'=>$archiveMemoryBeforeRelease,'HistoryCache'=>$archiveCacheMetrics];
                 if ($selection['State']==='ReducedWindow'||$afdStart>$requestedAfdStart)
                     $afdArchive['Detail'].=' Archivzeitraum wegen PHP-Speicherbudget verkürzt; keine vollständige Monatsstatistik.';
                 if ($selection['State']==='MemoryBudgetExceeded')
