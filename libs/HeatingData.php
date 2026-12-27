@@ -1,6 +1,44 @@
 <?php
 declare(strict_types=1);
 
+/** Small per-analysis LRU cache: cache eviction changes only query reuse, not
+ * the time window, completeness, duration or values returned to the caller. */
+final class IPSAHHistoryCache
+{
+    private array $entries=[];
+    private int $rows=0;
+    private int $peakRows=0;
+    private int $evictions=0;
+
+    public function __construct(private int $maxRows=8*1000,private int $maxEntries=48) {}
+
+    public function get(int $id,callable $load): array
+    {
+        if (isset($this->entries[$id])) {
+            $entry=$this->entries[$id];unset($this->entries[$id]);
+            $this->entries[$id]=$entry;
+            return $entry;
+        }
+        $entry=$load($id);$size=count($entry['Rows']??[]);
+        // Large results are consumed by the caller but never pinned to the cache.
+        if ($size>$this->maxRows||$this->maxEntries<1) return $entry;
+        while ($this->entries&&($this->rows+$size>$this->maxRows||count($this->entries)>=$this->maxEntries)) {
+            $key=array_key_first($this->entries);
+            $this->rows-=count($this->entries[$key]['Rows']??[]);
+            unset($this->entries[$key]);$this->evictions++;
+        }
+        $this->entries[$id]=$entry;$this->rows+=$size;$this->peakRows=max($this->peakRows,$this->rows);
+        return $entry;
+    }
+
+    public function metrics(): array
+    {
+        return ['Rows'=>$this->rows,'Entries'=>count($this->entries),'PeakRows'=>$this->peakRows,'Evictions'=>$this->evictions,'MaxRows'=>$this->maxRows];
+    }
+
+    public function clear(): void {$this->entries=[];$this->rows=0;}
+}
+
 final class IPSAdaptiveHeatingData
 {
     // Parent traversal also detects links to our own variables outside the excluded branch.
