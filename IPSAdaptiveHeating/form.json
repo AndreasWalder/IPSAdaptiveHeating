@@ -2,7 +2,7 @@
   "elements": [
     {
       "type": "Label",
-      "caption": "V0.38 · Interaktives Hauptschema: Hover und Komponentendetails, kontrastreiche Übersichten. Nur Analyse."
+      "caption": "Interaktives Hauptschema: Hover und Komponentendetails, kontrastreiche Übersichten. Nur Analyse."
     },
     {
       "type": "SelectObject",
@@ -796,7 +796,7 @@
     {
       "type": "Button",
       "caption": "Anlagenschema jetzt aktualisieren",
-      "onClick": "IPSAH_RefreshPlantSchema($id);"
+      "onClick": "IPSAH_RefreshPlantSchemaForm($id);"
     },
     {
       "type": "Label",

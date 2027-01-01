@@ -23,6 +23,27 @@ require_once __DIR__.'/../libs/ControlStudy.php';
 
 class IPSAdaptiveHeating extends IPSModuleStrict
 {
+
+    public function GetConfigurationForm(): string
+    {
+        require_once dirname(__DIR__) . '/libs/AWFormStandard.php';
+        return \AWFormStandard202701::render($this->BuildOriginalConfigurationForm(), dirname(__DIR__) . '/library.json', 'IPSAH', 'IPSAdaptiveHeating');
+    }
+
+    /** Explicit UI refresh only; do not apply settings or operate devices. */
+    public function RefreshConfigurationForm(): bool
+    {
+        if (function_exists('IPS_HasChanges') && IPS_HasChanges($this->InstanceID)) {
+            echo 'Es gibt offene Einstellungen. Bitte zuerst Übernehmen.';
+            return false;
+        }
+        if (!method_exists($this, 'ReloadForm')) {
+            echo 'Formularaktualisierung ist in dieser Symcon-Version nicht verfügbar.';
+            return false;
+        }
+        return $this->ReloadForm() !== false;
+    }
+
     public function Create(): void
     {
         parent::Create();
@@ -73,7 +94,7 @@ class IPSAdaptiveHeating extends IPSModuleStrict
         $this->RegisterTimer('PlantSchemaTimer',0,'IPSAH_RefreshPlantSchema($_IPS["TARGET"]);');
         $this->RegisterTimer('AFDTimer',0,'IPSAH_RefreshAFD($_IPS["TARGET"]);');
     }
-    public function GetConfigurationForm(): string
+    private function BuildOriginalConfigurationForm(): string
     {
         $form=json_decode(file_get_contents(__DIR__.'/form.json'),true,512,JSON_THROW_ON_ERROR);
         try {
@@ -360,6 +381,17 @@ class IPSAdaptiveHeating extends IPSModuleStrict
     private function afdStatus(int $now): array
     {
         return IPSAHHafnertecAFD::current(json_decode($this->GetValue('AFDStatus'),true)?:[],$now);
+    }
+
+    /** UI-only wrapper; the existing timer continues to call RefreshPlantSchema. */
+    public function RefreshPlantSchemaForm(): void
+    {
+        $this->RefreshPlantSchema();
+        try {
+            $schema=json_decode($this->GetValue('PlantSchemaData'),true)?:[];
+            $this->UpdateFormField('PlantSchemaSourceTable','values',$this->json(IPSAHPlantSchema::formRows($schema)));
+            $this->UpdateFormField('PlantSchemaAt','caption','Anlagenschema: '.($schema['At']??'Noch keine Momentaufnahme').' · '.($schema['ValidSignals']??0).'/'.($schema['TotalSignals']??(count(IPSAHPlantSchema::specs())-1)).' verfügbare Signale');
+        } catch(Throwable $e) { /* Form may already be closed. */ }
     }
 
     public function RefreshPlantSchema(): void
